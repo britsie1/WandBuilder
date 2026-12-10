@@ -1,5 +1,9 @@
 export type PartCategory = 'pommel' | 'handle' | 'joint' | 'tip' | 'core';
 
+export type PommelGroup = 'classic' | 'animals' | 'flora' | 'insects' | 'relics';
+
+export type JointGroup = 'classic' | 'guards' | 'nature' | 'arcane' | 'artifice';
+
 export type MaterialCategory = 'wood' | 'metal' | 'stone' | 'arcane';
 
 export type ParticleStyle =
@@ -20,6 +24,7 @@ export interface PartVariant {
   name: string;
   shortLabel: string;
   category: PartCategory;
+  subCategory?: PommelGroup | JointGroup;
   lengthInches: number;
   weightGrams: number;
   flexibilityDelta: number;

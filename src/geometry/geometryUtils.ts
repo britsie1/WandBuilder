@@ -727,7 +727,7 @@ function optimizeGroupRecursive(
         }
       } else if ((child as Group).isGroup) {
         const grp = child as Group;
-        if (grp.userData.animate === 'gear') {
+        if (grp.userData.animate === 'gear' || grp.userData.animate === 'astrolabe') {
           animatedChildGroups.push(grp);
         } else {
           collect(grp);

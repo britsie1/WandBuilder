@@ -347,10 +347,14 @@ export class WandAssembler {
         const axis = (obj.userData.axis as string | undefined) ?? 'y';
         if (axis === 'x') obj.rotation.x += dt * speed;
         else if (axis === 'z') obj.rotation.z += dt * speed;
+        else if (axis === 'localY') obj.rotateY(dt * speed);
         else obj.rotation.y += dt * speed;
       } else if (obj.userData.animate === 'gear') {
         const speed = (obj.userData.speed as number | undefined) ?? 0.45;
-        obj.rotation.y += dt * speed;
+        const axis = (obj.userData.axis as string | undefined) ?? 'y';
+        if (axis === 'x') obj.rotation.x += dt * speed;
+        else if (axis === 'z') obj.rotation.z += dt * speed;
+        else obj.rotation.y += dt * speed;
       }
       if (obj.userData.coreAnim === 'spin') {
         obj.rotation.y += dt * 1.4;

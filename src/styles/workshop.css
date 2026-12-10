@@ -521,11 +521,21 @@ body {
   color: var(--stone);
 }
 
-/* 10 Variants Grid */
+/* Variants Filter Pills & Scrollable Grid */
+.variant-filters {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
 .variants-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
+  max-height: 292px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .variant-card {

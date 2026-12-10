@@ -9,9 +9,11 @@ import {
 import { decodeWandCode, encodeWandCode } from '../lore/wandLoreGenerator';
 import type {
   CameraFocusTarget,
+  JointGroup,
   MaterialCategory,
   PartCategory,
   PartMorphValues,
+  PommelGroup,
   WandConfig,
   WandLoreReport,
 } from '../types/wand';
@@ -45,6 +47,24 @@ const MAT_FILTERS: Array<{ id: MaterialCategory | 'all'; label: string }> = [
   { id: 'arcane', label: 'Arcane' },
 ];
 
+const POMMEL_FILTERS: Array<{ id: PommelGroup | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'animals', label: 'Animals' },
+  { id: 'flora', label: 'Flora' },
+  { id: 'insects', label: 'Insects' },
+  { id: 'relics', label: 'Relics' },
+];
+
+const JOINT_FILTERS: Array<{ id: JointGroup | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'guards', label: 'Guards' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'arcane', label: 'Arcane' },
+  { id: 'artifice', label: 'Artifice' },
+];
+
 const CAMERA_TARGETS: Array<{ id: CameraFocusTarget; label: string }> = [
   { id: 'full', label: 'Full' },
   { id: 'pommel', label: 'Pommel' },
@@ -59,6 +79,8 @@ export class WorkshopUI {
   private config: WandConfig;
 
   private activePart: PartCategory = 'handle';
+  private activePommelFilter: PommelGroup | 'all' = 'all';
+  private activeJointFilter: JointGroup | 'all' = 'all';
   private activeMatFilter: MaterialCategory | 'all' = 'all';
   private xrayEnabled = false;
   private autoOrbitEnabled = true;
@@ -79,6 +101,7 @@ export class WorkshopUI {
   private loreCopy!: HTMLElement;
 
   private partTabsEl!: HTMLElement;
+  private variantFiltersEl!: HTMLElement;
   private variantsGridEl!: HTMLElement;
   private morphSlidersEl!: HTMLElement;
   private resetMorphsBtn!: HTMLButtonElement;
@@ -188,6 +211,7 @@ export class WorkshopUI {
               <h3 class="section-title" id="part-heading-title">Handle Variants</h3>
               <span class="section-meta" id="part-heading-meta">12 Designs</span>
             </div>
+            <div class="variant-filters" id="variant-filters"></div>
             <div class="variants-grid" id="variants-grid"></div>
           </section>
 
@@ -303,6 +327,7 @@ export class WorkshopUI {
     this.loreCopy = this.root.querySelector('#lore-copy')!;
 
     this.partTabsEl = this.root.querySelector('#part-tabs')!;
+    this.variantFiltersEl = this.root.querySelector('#variant-filters')!;
     this.variantsGridEl = this.root.querySelector('#variants-grid')!;
     this.morphSlidersEl = this.root.querySelector('#morph-sliders')!;
     this.resetMorphsBtn = this.root.querySelector('#reset-morphs-btn')!;
@@ -401,6 +426,8 @@ export class WorkshopUI {
         return;
       }
       this.config = parsed;
+      this.activePommelFilter = 'all';
+      this.activeJointFilter = 'all';
       this.emitConfigChange();
       this.liveCodeInput.value = encodeWandCode(this.config);
       this.summonFeedback.textContent = '';
@@ -474,6 +501,8 @@ export class WorkshopUI {
         morphs: randMorphs('core'),
       },
     };
+    this.activePommelFilter = 'all';
+    this.activeJointFilter = 'all';
     this.emitConfigChange();
     this.showToast('Forged a random enchanted wand');
   }
@@ -579,20 +608,66 @@ export class WorkshopUI {
       btn.append(dot, label);
       btn.addEventListener('click', () => {
         this.activePart = tab.id;
+        this.variantsGridEl.scrollTop = 0;
         this.renderForgePanel();
       });
       this.partTabsEl.appendChild(btn);
     }
 
-    // 2. Variants grid (10 for active part)
+    // 2. Variants grid (filterable & scrollable)
+    const prevScrollTop = this.variantsGridEl.scrollTop;
     const activeSelection = this.config[this.activePart];
     const variants = PARTS_BY_CATEGORY[this.activePart];
     const partLabel = PART_TABS.find((t) => t.id === this.activePart)?.label ?? 'Part';
     this.root.querySelector('#part-heading-title')!.textContent = `${partLabel} Variants`;
-    this.partHeadingMeta.textContent = `${variants.length} Designs`;
+
+    this.variantFiltersEl.innerHTML = '';
+    let displayedVariants = variants;
+    if (this.activePart === 'pommel') {
+      this.variantFiltersEl.style.display = 'flex';
+      for (const f of POMMEL_FILTERS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mat-filter-btn ${this.activePommelFilter === f.id ? 'is-active' : ''}`;
+        btn.textContent = f.id === 'all' ? `All (${variants.length})` : f.label;
+        btn.addEventListener('click', () => {
+          this.activePommelFilter = f.id;
+          this.variantsGridEl.scrollTop = 0;
+          this.renderForgePanel();
+        });
+        this.variantFiltersEl.appendChild(btn);
+      }
+      if (this.activePommelFilter !== 'all') {
+        displayedVariants = variants.filter((v) => v.subCategory === this.activePommelFilter);
+      }
+    } else if (this.activePart === 'joint') {
+      this.variantFiltersEl.style.display = 'flex';
+      for (const f of JOINT_FILTERS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mat-filter-btn ${this.activeJointFilter === f.id ? 'is-active' : ''}`;
+        btn.textContent = f.id === 'all' ? `All (${variants.length})` : f.label;
+        btn.addEventListener('click', () => {
+          this.activeJointFilter = f.id;
+          this.variantsGridEl.scrollTop = 0;
+          this.renderForgePanel();
+        });
+        this.variantFiltersEl.appendChild(btn);
+      }
+      if (this.activeJointFilter !== 'all') {
+        displayedVariants = variants.filter((v) => v.subCategory === this.activeJointFilter);
+      }
+    } else {
+      this.variantFiltersEl.style.display = 'none';
+    }
+
+    this.partHeadingMeta.textContent =
+      displayedVariants.length === variants.length
+        ? `${variants.length} Designs`
+        : `${displayedVariants.length} of ${variants.length}`;
 
     this.variantsGridEl.innerHTML = '';
-    for (const variant of variants) {
+    for (const variant of displayedVariants) {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `variant-card ${activeSelection.variantId === variant.id ? 'is-selected' : ''}`;
@@ -608,6 +683,7 @@ export class WorkshopUI {
       });
       this.variantsGridEl.appendChild(card);
     }
+    this.variantsGridEl.scrollTop = prevScrollTop;
 
     // 2.5 Sculpt & Proportions morph sliders
     this.renderMorphSliders();

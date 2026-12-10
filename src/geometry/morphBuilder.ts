@@ -261,8 +261,12 @@ export function preparePartForMorphs(
         mesh.userData.morphScale = mesh.scale.clone();
         mesh.userData.morphCategory = category;
       }
-    } else if (obj.userData.animate === 'gear' && !obj.userData.baseLocalPos) {
+    } else if (
+      (obj.userData.animate === 'gear' || obj.userData.animate === 'astrolabe') &&
+      !obj.userData.baseLocalPos
+    ) {
       obj.userData.baseLocalPos = obj.position.clone();
+      obj.userData.baseLocalScale = obj.scale.clone();
       obj.userData.morphCategory = category;
     }
   });
@@ -285,7 +289,13 @@ function bakePartCpuMorphs(partGroup: Group): void {
     if (!(obj as Mesh).isMesh) return;
     const mesh = obj as Mesh;
     const isSelfAnimated = Boolean(mesh.userData.animate || mesh.userData.coreAnim);
-    if (isSelfAnimated) return;
+    const isGearChild = Boolean(
+      mesh.userData.isGearChild ||
+        (mesh.parent &&
+          mesh.parent !== partGroup &&
+          (mesh.parent.userData.animate === 'gear' || mesh.parent.userData.animate === 'astrolabe')),
+    );
+    if (isSelfAnimated || isGearChild) return;
 
     if (seenGeoms.has(mesh.geometry)) {
       mesh.geometry = mesh.geometry.clone();
@@ -303,10 +313,6 @@ function bakePartCpuMorphs(partGroup: Group): void {
 
     const meshToPart = new Matrix4().multiplyMatrices(invPartWorld, mesh.matrixWorld);
     const partToMesh = meshToPart.clone().invert();
-    const isGearChild = Boolean(
-      mesh.userData.isGearChild ||
-        (mesh.parent && mesh.parent !== partGroup && mesh.parent.userData.animate === 'gear'),
-    );
 
     const vertexCount = posAttr.count;
     const basePositions = new Float32Array(vertexCount * 3);
@@ -332,9 +338,7 @@ function bakePartCpuMorphs(partGroup: Group): void {
         vLocal.fromBufferAttribute(posAttr, i);
         vPart.copy(vLocal).applyMatrix4(meshToPart);
 
-        if (isGearChild && spec.id === 'length') {
-          vTargetLocal.copy(vLocal);
-        } else if (meta.category === 'core' && spec.id === 'curve' && meta.coreTipMapping) {
+        if (meta.category === 'core' && spec.id === 'curve' && meta.coreTipMapping) {
           const yWand = meta.coreTipMapping.coreStartY + vPart.y;
           const tTip = clamp(
             (yWand - meta.coreTipMapping.tipStartY) / Math.max(0.001, meta.coreTipMapping.tipLength),
@@ -472,6 +476,14 @@ export function applyPartMorphs(
         const curveOff = computeTipCurveOffset(tTip);
         obj.position.x += curveOff.x * tipCurveVal;
         obj.position.z += curveOff.z * tipCurveVal;
+      } else if (category === 'joint' && (obj.userData.animate === 'gear' || obj.userData.animate === 'astrolabe')) {
+        let radialSum = 0;
+        for (const [morphId, val] of Object.entries(effectiveMorphs)) {
+          radialSum += val * getSelfAnimatedRadialScale(morphId);
+        }
+        const offsetScale = Math.max(0.55, 1 + radialSum * 0.72);
+        obj.position.x = baseLocalPos.x * offsetScale;
+        obj.position.z = baseLocalPos.z * offsetScale;
       }
     }
 
@@ -489,6 +501,17 @@ export function applyPartMorphs(
         const sz = Math.max(0.25, 1 + radialSum);
         mesh.scale.set(baseScale.x * sx, baseScale.y * sy, baseScale.z * sz);
         (mesh.userData.morphScale as Vector3).copy(mesh.scale);
+      }
+    } else if (obj.userData.animate === 'gear' || obj.userData.animate === 'astrolabe') {
+      const baseScale = obj.userData.baseLocalScale as Vector3 | undefined;
+      if (baseScale) {
+        let radialSum = 0;
+        for (const [morphId, val] of Object.entries(effectiveMorphs)) {
+          radialSum += val * getSelfAnimatedRadialScale(morphId);
+        }
+        const isOffset = Math.hypot(obj.position.x, obj.position.z) > 0.05;
+        const s = Math.max(0.45, 1 + radialSum * (isOffset ? 0.65 : 0.95));
+        obj.scale.set(baseScale.x * s, baseScale.y * s, baseScale.z * s);
       }
     }
   });

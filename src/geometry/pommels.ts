@@ -20,6 +20,10 @@ import {
   type PartBuildContext,
   R_PH,
 } from './geometryUtils';
+import { buildAnimalPommel } from './pommels/animalPommels';
+import { buildFloraPommel } from './pommels/floraPommels';
+import { buildInsectPommel } from './pommels/insectPommels';
+import { buildRelicPommel } from './pommels/relicPommels';
 
 export function buildPommel(variantId: string, ctx: PartBuildContext): BuiltPart {
   const group = new Group();
@@ -478,6 +482,17 @@ export function buildPommel(variantId: string, ctx: PartBuildContext): BuiltPart
 
     case 'mushroom-cap':
     default: {
+      if (variantId !== 'mushroom-cap') {
+        const custom =
+          buildAnimalPommel(variantId, ctx) ??
+          buildFloraPommel(variantId, ctx) ??
+          buildInsectPommel(variantId, ctx) ??
+          buildRelicPommel(variantId, ctx);
+        if (custom) {
+          custom.group.name = `pommel_${variantId}`;
+          return custom;
+        }
+      }
       const length = 1.45;
       // Turned mushroom stipe/stem entering the cap from above (y = 0.86..1.45)
       const stipe = new Mesh(

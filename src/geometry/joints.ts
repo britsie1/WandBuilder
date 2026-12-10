@@ -22,6 +22,10 @@ import {
   R_HJ,
   R_JT,
 } from './geometryUtils';
+import { buildArcaneJoint } from './joints/arcaneJoints';
+import { buildArtificeJoint } from './joints/artificeJoints';
+import { buildGuardJoint } from './joints/guardJoints';
+import { buildNatureJoint } from './joints/natureJoints';
 
 export function buildJoint(variantId: string, ctx: PartBuildContext): BuiltPart {
   const group = new Group();
@@ -566,6 +570,17 @@ export function buildJoint(variantId: string, ctx: PartBuildContext): BuiltPart 
 
     case 'fern-fiddlehead':
     default: {
+      if (variantId !== 'fern-fiddlehead') {
+        const custom =
+          buildGuardJoint(variantId, ctx) ??
+          buildNatureJoint(variantId, ctx) ??
+          buildArcaneJoint(variantId, ctx) ??
+          buildArtificeJoint(variantId, ctx);
+        if (custom) {
+          custom.group.name = `joint_${variantId}`;
+          return custom;
+        }
+      }
       const length = 1.15;
       const collar = new Mesh(
         createProfileLathe(length, [
