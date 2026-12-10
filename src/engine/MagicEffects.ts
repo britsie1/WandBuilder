@@ -16,6 +16,7 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { getAstrolabeRingTexture, getGlowSpriteTexture } from '../materials/proceduralTextures';
+import { normalizeGlowBrightness, resolveCoreColors } from '../materials/materialFactory';
 import type { CoreVariant, ParticleStyle } from '../types/wand';
 
 interface TipParticle {
@@ -49,11 +50,14 @@ export class MagicEffects {
   private pedestalGroup = new Group();
   private outerRingMesh!: Mesh;
   private innerRingMesh!: Mesh;
+  private innerRingMat!: MeshBasicMaterial;
   private pedestalGlowMat!: MeshBasicMaterial;
+  private tipPointsMat!: PointsMaterial;
 
   private tipWorldPos = new Vector3(6, 1.5, 0);
   private primaryColor = new Color('#ff7b29');
   private secondaryColor = new Color('#ffd466');
+  private glowBrightness = 1;
   private particleStyle: ParticleStyle = 'embers';
   private swapBurstTimer = 0;
 
@@ -128,6 +132,7 @@ export class MagicEffects {
       depthWrite: false,
       sizeAttenuation: true,
     });
+    this.tipPointsMat = tipMat;
 
     const points = new Points(this.tipGeom, tipMat);
     points.name = 'WandTipParticles';
@@ -185,6 +190,7 @@ export class MagicEffects {
       depthWrite: false,
       side: DoubleSide,
     });
+    this.innerRingMat = innerMat;
     this.innerRingMesh = new Mesh(new PlaneGeometry(6.8, 6.8), innerMat);
     this.innerRingMesh.rotation.x = -Math.PI / 2;
     this.innerRingMesh.position.y = 0.04;
@@ -206,15 +212,21 @@ export class MagicEffects {
     this.group.add(this.pedestalGroup);
   }
 
-  public setCoreStyle(core: CoreVariant): void {
-    this.primaryColor.set(core.primaryColor);
-    this.secondaryColor.set(core.secondaryColor);
+  public setCoreStyle(
+    core: CoreVariant,
+    glowColor?: string | null,
+    glowBrightness = 1,
+  ): void {
+    const resolved = resolveCoreColors(core, glowColor);
+    this.primaryColor.copy(resolved.primary);
+    this.secondaryColor.copy(resolved.secondary);
+    this.glowBrightness = normalizeGlowBrightness(glowBrightness);
     this.particleStyle = core.particleStyle;
 
     this.tipGlowMatInner.color.copy(this.secondaryColor);
     this.tipGlowMatOuter.color.copy(this.primaryColor);
     this.pedestalGlowMat.color.copy(this.primaryColor);
-    (this.innerRingMesh.material as MeshBasicMaterial).color.copy(this.primaryColor);
+    this.innerRingMat.color.copy(this.primaryColor);
   }
 
   public setTipWorldPosition(pos: Vector3): void {
@@ -297,6 +309,9 @@ export class MagicEffects {
     const tPos = this.tipGeom.getAttribute('position') as BufferAttribute;
     const tCol = this.tipGeom.getAttribute('color') as BufferAttribute;
 
+    const b = this.glowBrightness;
+    const particleGain = fadeOrScale(b);
+
     for (let i = 0; i < this.tipCount; i++) {
       const p = this.tipParticles[i];
       p.life += dt;
@@ -305,7 +320,7 @@ export class MagicEffects {
       }
 
       const norm = p.life / p.maxLife;
-      const fade = Math.sin(norm * Math.PI);
+      const fade = Math.sin(norm * Math.PI) * particleGain;
 
       // Gentle swirl for stars/wisps/petals
       if (
@@ -333,20 +348,30 @@ export class MagicEffects {
     }
     tPos.needsUpdate = true;
     tCol.needsUpdate = true;
+    this.tipPointsMat.opacity = b <= 0.01 ? 0 : Math.min(1, 0.92 * Math.min(1.25, b));
 
     // 3. Pulse tip glow + swap burst flare
     if (this.swapBurstTimer > 0) {
       this.swapBurstTimer = Math.max(0, this.swapBurstTimer - dt * 1.8);
     }
     const pulse = 1 + Math.sin(elapsed * 3.8) * 0.14 + this.swapBurstTimer * 0.85;
-    this.tipGlowInner.scale.set(0.65 * pulse, 0.65 * pulse, 1);
-    this.tipGlowOuter.scale.set(1.85 * pulse, 1.85 * pulse, 1);
-    this.tipGlowMatInner.opacity = 0.85 + this.swapBurstTimer * 0.15;
-    this.tipGlowMatOuter.opacity = 0.42 + this.swapBurstTimer * 0.35;
+    const glowVisible = b > 0.01;
+    const glowScale = glowVisible ? (0.75 + 0.25 * b) * pulse : 0.001;
+    this.tipGlowInner.visible = glowVisible;
+    this.tipGlowOuter.visible = glowVisible;
+    this.tipGlowInner.scale.set(0.65 * glowScale, 0.65 * glowScale, 1);
+    this.tipGlowOuter.scale.set(1.85 * glowScale, 1.85 * glowScale, 1);
+    this.tipGlowMatInner.opacity = Math.min(1, (0.85 + this.swapBurstTimer * 0.15) * b);
+    this.tipGlowMatOuter.opacity = Math.min(0.95, (0.42 + this.swapBurstTimer * 0.35) * b);
 
     // 4. Rotate hovering astrolabe pedestal rings
     this.outerRingMesh.rotation.z += dt * 0.08;
     this.innerRingMesh.rotation.z -= dt * 0.14;
-    this.pedestalGlowMat.opacity = 0.24 + Math.sin(elapsed * 2.0) * 0.06;
+    this.pedestalGlowMat.opacity = Math.min(0.75, (0.24 + Math.sin(elapsed * 2.0) * 0.06) * b);
+    this.innerRingMat.opacity = Math.min(0.75, 0.34 * b);
   }
+}
+
+function fadeOrScale(b: number): number {
+  return b <= 0.01 ? 0 : Math.min(1.8, b);
 }

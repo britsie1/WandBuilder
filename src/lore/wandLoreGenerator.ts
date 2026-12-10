@@ -5,7 +5,11 @@ import {
   normalizeMorphs,
   PART_LENGTH_MORPH_AMP,
 } from '../geometry/morphBuilder';
-import type { PartCategory, WandConfig, WandLoreReport } from '../types/wand';
+import {
+  normalizeGlowBrightness,
+  normalizeMaterialBrightness,
+} from '../materials/materialFactory';
+import type { OuterPartCategory, PartCategory, WandConfig, WandLoreReport } from '../types/wand';
 
 const MORPH_SLOTS: Array<[PartCategory, string]> = [
   ['pommel', 'length'],
@@ -24,6 +28,8 @@ const MORPH_SLOTS: Array<[PartCategory, string]> = [
   ['core', 'intensity'],
 ];
 
+const OUTER_PARTS: OuterPartCategory[] = ['pommel', 'handle', 'joint', 'tip'];
+
 function encodeMorphValue(val: number): string {
   const clamped = Math.max(-1, Math.min(1, Number.isFinite(val) ? val : 0));
   const idx = Math.max(0, Math.min(20, Math.round((clamped + 1) * 10)));
@@ -34,6 +40,35 @@ function decodeMorphChar(ch: string): number {
   const idx = parseInt(ch, 36);
   if (!Number.isFinite(idx) || idx < 0 || idx > 20) return 0;
   return Number(((idx - 10) / 10).toFixed(2));
+}
+
+function encodeGlowBrightness(val?: number): string {
+  const clamped = normalizeGlowBrightness(val);
+  const idx = Math.max(0, Math.min(20, Math.round(clamped * 10)));
+  return idx.toString(36).toUpperCase();
+}
+
+function decodeGlowBrightnessChar(ch: string): number {
+  const idx = parseInt(ch, 36);
+  if (!Number.isFinite(idx) || idx < 0 || idx > 20) return 1;
+  return Number((idx / 10).toFixed(2));
+}
+
+function encodeGlowMask(config: WandConfig): string {
+  let mask = 0;
+  OUTER_PARTS.forEach((cat, idx) => {
+    if (config[cat].glowEnabled !== false) {
+      mask |= 1 << idx;
+    }
+  });
+  return mask.toString(16).toUpperCase();
+}
+
+function encodeGlowColorHex(glowColor?: string | null): string {
+  if (typeof glowColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(glowColor)) {
+    return glowColor.slice(1).toUpperCase();
+  }
+  return '';
 }
 
 export function encodeWandCode(config: WandConfig): string {
@@ -52,22 +87,52 @@ export function encodeWandCode(config: WandConfig): string {
     encodeMorphValue(config[cat]?.morphs?.[id] ?? 0),
   ).join('');
 
-  if (morphChars === 'AAAAAAAAAAAAAA') {
-    return `AW1-${p}${pm}-${h}${hm}-${j}${jm}-${t}${tm}-${c}${cm}`;
+  const maskHex = encodeGlowMask(config);
+  const matBrightChars = OUTER_PARTS.map((cat) =>
+    encodeMorphValue(normalizeMaterialBrightness(config[cat].materialBrightness)),
+  ).join('');
+  const coreBrightChar = encodeGlowBrightness(config.core.glowBrightness);
+  const colorHex = encodeGlowColorHex(config.core.glowColor);
+  const glowSegment = `${maskHex}${matBrightChars}${coreBrightChar}${colorHex}`;
+
+  if (glowSegment === 'FAAAAA') {
+    if (morphChars === 'AAAAAAAAAAAAAA') {
+      return `AW1-${p}${pm}-${h}${hm}-${j}${jm}-${t}${tm}-${c}${cm}`;
+    }
+    return `AW2-${p}${pm}-${h}${hm}-${j}${jm}-${t}${tm}-${c}${cm}-M${morphChars}`;
   }
-  return `AW2-${p}${pm}-${h}${hm}-${j}${jm}-${t}${tm}-${c}${cm}-M${morphChars}`;
+
+  return `AW3-${p}${pm}-${h}${hm}-${j}${jm}-${t}${tm}-${c}${cm}-M${morphChars}-G${glowSegment}`;
 }
 
 export function decodeWandCode(raw: string): WandConfig | null {
   const cleaned = raw.trim().toUpperCase();
   const match = cleaned.match(
-    /^AW([12])-(P\d{2})(M\d{2})-(H\d{2})(M\d{2})-(J\d{2})(M\d{2})-(T\d{2})(M\d{2})-(C\d{2})(M\d{2})(?:-M([0-9A-K]{14}))?$/,
+    /^AW([123])-(P\d{2})(M\d{2})-(H\d{2})(M\d{2})-(J\d{2})(M\d{2})-(T\d{2})(M\d{2})-(C\d{2})(M\d{2})(?:-M([0-9A-K]{14}))?(?:-G([0-9A-F])([0-9A-K]{4})([0-9A-K])([0-9A-F]{6})?)?$/,
   );
   if (!match) return null;
 
-  const [, version, pCode, pmCode, hCode, hmCode, jCode, jmCode, tCode, tmCode, cCode, cmCode, morphStr] =
-    match;
+  const [
+    ,
+    version,
+    pCode,
+    pmCode,
+    hCode,
+    hmCode,
+    jCode,
+    jmCode,
+    tCode,
+    tmCode,
+    cCode,
+    cmCode,
+    morphStr,
+    glowMaskHex,
+    matBrightStr,
+    coreBrightChar,
+    glowColorHex,
+  ] = match;
   if (version === '2' && !morphStr) return null;
+  if (version === '3' && (!morphStr || !glowMaskHex)) return null;
 
   const findPart = (code: string, category: string) =>
     Object.values(PART_BY_ID).find((v) => v.code === code && v.category === category);
@@ -103,12 +168,49 @@ export function decodeWandCode(raw: string): WandConfig | null {
     });
   }
 
+  const glowMask = glowMaskHex ? parseInt(glowMaskHex, 16) : 0xf;
+  const matBrightness = matBrightStr
+    ? [0, 1, 2, 3].map((idx) => decodeMorphChar(matBrightStr[idx]))
+    : [0, 0, 0, 0];
+  const glowBrightness = coreBrightChar ? decodeGlowBrightnessChar(coreBrightChar) : 1;
+  const glowColor = glowColorHex ? `#${glowColorHex.toLowerCase()}` : null;
+
   return {
-    pommel: { variantId: p.id, materialId: pm.id, morphs: morphsByCat.pommel },
-    handle: { variantId: h.id, materialId: hm.id, morphs: morphsByCat.handle },
-    joint: { variantId: j.id, materialId: jm.id, morphs: morphsByCat.joint },
-    tip: { variantId: t.id, materialId: tm.id, morphs: morphsByCat.tip },
-    core: { variantId: c.id, materialId: cm.id, morphs: morphsByCat.core },
+    pommel: {
+      variantId: p.id,
+      materialId: pm.id,
+      morphs: morphsByCat.pommel,
+      glowEnabled: Boolean(glowMask & 1),
+      materialBrightness: matBrightness[0],
+    },
+    handle: {
+      variantId: h.id,
+      materialId: hm.id,
+      morphs: morphsByCat.handle,
+      glowEnabled: Boolean(glowMask & 2),
+      materialBrightness: matBrightness[1],
+    },
+    joint: {
+      variantId: j.id,
+      materialId: jm.id,
+      morphs: morphsByCat.joint,
+      glowEnabled: Boolean(glowMask & 4),
+      materialBrightness: matBrightness[2],
+    },
+    tip: {
+      variantId: t.id,
+      materialId: tm.id,
+      morphs: morphsByCat.tip,
+      glowEnabled: Boolean(glowMask & 8),
+      materialBrightness: matBrightness[3],
+    },
+    core: {
+      variantId: c.id,
+      materialId: cm.id,
+      morphs: morphsByCat.core,
+      glowColor,
+      glowBrightness,
+    },
   };
 }
 
@@ -161,7 +263,6 @@ export function generateWandLore(config: WandConfig): WandLoreReport {
   const hMat = MATERIAL_BY_ID[config.handle.materialId];
   const jMat = MATERIAL_BY_ID[config.joint.materialId];
   const tMat = MATERIAL_BY_ID[config.tip.materialId];
-  const cMat = MATERIAL_BY_ID[config.core.materialId];
 
   const pMorph = normalizeMorphs('pommel', config.pommel.morphs);
   const hMorph = normalizeMorphs('handle', config.handle.morphs);
@@ -258,10 +359,13 @@ export function generateWandLore(config: WandConfig): WandLoreReport {
 
   const p1 = `Measuring ${formatQuarterInches(totalInches)} with a ${computeFlexibilityLabel(flexScore).toLowerCase()} temper, this wand anchors a ${handle.name.toLowerCase()} handle—${handle.craftPhrase}—to a ${pommel.name.toLowerCase()} pommel in ${pMat.loreAdj}, ${pommel.craftPhrase}. ${shellHarmonyClause} At its heartwood bridge, a ${joint.name.toLowerCase()} joint ${joint.craftPhrase}, feeding directly into a ${tip.name.toLowerCase()} ${tip.craftPhrase}.`;
 
+  const glowBright = normalizeGlowBrightness(config.core.glowBrightness);
   const coreInfusionNote =
-    cMat.category === 'arcane' || cMat.category === 'stone'
-      ? `crystallized within ${cMat.loreAdj}`
-      : `sheathed inside a sleeve of ${cMat.loreAdj}`;
+    glowBright <= 0.05
+      ? 'resting in veiled dormancy'
+      : glowBright >= 1.35
+        ? 'blazing with heightened incandescence'
+        : 'humming with steady arcane radiance';
 
   const p2 = `Suspended along the central bore lies a ${core.name.toLowerCase()}, ${core.originPhrase} and ${coreInfusionNote}. ${capitalize(core.temperamentPhrase)}; when paired with ${tMat.name.toLowerCase()}—${tMat.loreCraftNote}—its spellcraft favors ${core.magicTags.join(', ')}, and ${hMat.magicAffinity.toLowerCase()}. Curious, bold, and keenly ${balanceDisplay.toLowerCase()}, this instrument awaits a caster of ${tip.magicTags[0]} and ${pommel.magicTags[0]} who is unafraid to bend the workshop's oldest laws.`;
 

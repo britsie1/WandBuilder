@@ -65,6 +65,13 @@ async function bootstrap(): Promise<void> {
       ui.updateLore(currentLore);
       syncWandToUrlHash(currentConfig);
     },
+    onAppearanceChange: (nextConfig) => {
+      currentConfig = nextConfig;
+      currentLore = generateWandLore(currentConfig);
+      sceneManager.applyWandAppearance(currentConfig);
+      ui.updateLore(currentLore);
+      syncWandToUrlHash(currentConfig);
+    },
     onToggleXRay: (enabled) => {
       sceneManager.setXRay(enabled);
     },

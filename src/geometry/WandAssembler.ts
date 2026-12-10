@@ -2,14 +2,17 @@ import { Group, Mesh, MeshPhysicalMaterial, Vector3 } from 'three/webgpu';
 import { MATERIAL_BY_ID } from '../data/materialsCatalog';
 import { getCoreVariant } from '../data/partsCatalog';
 import {
+  applyBrightnessToShellMaterial,
   applyXRayToShellMaterial,
   createCoreMaterial,
   createRuneAccentMaterial,
-  getShellMaterial,
+  getPartShellMaterial,
+  normalizeGlowBrightness,
+  resolveCoreColors,
   updateCoreMaterial,
   updateRuneAccentMaterial,
 } from '../materials/materialFactory';
-import type { PartCategory, WandConfig } from '../types/wand';
+import type { OuterPartCategory, PartCategory, WandConfig } from '../types/wand';
 import { buildCore } from './cores';
 import { type BuiltPart, type MaterialRole, optimizePartGroup } from './geometryUtils';
 import { buildHandle } from './handles';
@@ -74,6 +77,12 @@ export class WandAssembler {
     tip: null,
     core: null,
   };
+  private appliedGlowEnabled: Record<OuterPartCategory, boolean> = {
+    pommel: true,
+    handle: true,
+    joint: true,
+    tip: true,
+  };
   private appliedCoreSpan: { startY: number; tipStartY: number; tipLength: number } | null = null;
   private baseLengths: Record<PartCategory, number> = {
     pommel: 1.35,
@@ -102,25 +111,72 @@ export class WandAssembler {
     this.rootGroup.add(this.wandBodyGroup);
   }
 
+  private syncOuterPartMaterials(
+    group: Group,
+    shellMat: MeshPhysicalMaterial,
+    accentMat: MeshPhysicalMaterial,
+    coreMat: MeshPhysicalMaterial,
+    glowEnabled: boolean,
+  ): void {
+    group.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      const role = mesh.userData.materialRole as MaterialRole | undefined;
+      if (role === 'shell') {
+        mesh.material = shellMat;
+      } else if (role === 'accent') {
+        mesh.material = glowEnabled ? accentMat : shellMat;
+      } else if (role === 'core') {
+        mesh.material = glowEnabled ? coreMat : shellMat;
+      }
+    });
+  }
+
   public rebuild(config: WandConfig): void {
     const coreVariant = getCoreVariant(config.core.variantId);
-    this.coreColorHex = coreVariant.primaryColor;
+    const resolvedColors = resolveCoreColors(coreVariant, config.core.glowColor);
+    const glowBrightness = normalizeGlowBrightness(config.core.glowBrightness);
+    this.coreColorHex = resolvedColors.primaryHex;
 
-    const pMat = getShellMaterial(MATERIAL_BY_ID[config.pommel.materialId]);
-    const hMat = getShellMaterial(MATERIAL_BY_ID[config.handle.materialId]);
-    const jMat = getShellMaterial(MATERIAL_BY_ID[config.joint.materialId]);
-    const tMat = getShellMaterial(MATERIAL_BY_ID[config.tip.materialId]);
+    const pMat = getPartShellMaterial(
+      'pommel',
+      MATERIAL_BY_ID[config.pommel.materialId],
+      config.pommel.materialBrightness ?? 0,
+    );
+    const hMat = getPartShellMaterial(
+      'handle',
+      MATERIAL_BY_ID[config.handle.materialId],
+      config.handle.materialBrightness ?? 0,
+    );
+    const jMat = getPartShellMaterial(
+      'joint',
+      MATERIAL_BY_ID[config.joint.materialId],
+      config.joint.materialBrightness ?? 0,
+    );
+    const tMat = getPartShellMaterial(
+      'tip',
+      MATERIAL_BY_ID[config.tip.materialId],
+      config.tip.materialBrightness ?? 0,
+    );
 
-    const cMatDef = MATERIAL_BY_ID[config.core.materialId];
     if (!this.coreMaterial) {
-      this.coreMaterial = createCoreMaterial(coreVariant, cMatDef);
+      this.coreMaterial = createCoreMaterial(coreVariant, config.core.glowColor, glowBrightness);
     } else {
-      updateCoreMaterial(this.coreMaterial, coreVariant, cMatDef);
+      updateCoreMaterial(this.coreMaterial, coreVariant, config.core.glowColor, glowBrightness);
     }
     if (!this.accentMaterial) {
-      this.accentMaterial = createRuneAccentMaterial(coreVariant);
+      this.accentMaterial = createRuneAccentMaterial(
+        coreVariant,
+        config.core.glowColor,
+        glowBrightness,
+      );
     } else {
-      updateRuneAccentMaterial(this.accentMaterial, coreVariant);
+      updateRuneAccentMaterial(
+        this.accentMaterial,
+        coreVariant,
+        config.core.glowColor,
+        glowBrightness,
+      );
     }
 
     const coreMat = this.coreMaterial;
@@ -131,7 +187,7 @@ export class WandAssembler {
     this.currentAccentMaterials = new Set([accentMat]);
 
     const outerCats: Array<{
-      cat: 'pommel' | 'handle' | 'joint' | 'tip';
+      cat: OuterPartCategory;
       mat: MeshPhysicalMaterial;
       build: (variantId: string) => BuiltPart;
     }> = [
@@ -160,6 +216,7 @@ export class WandAssembler {
     for (const { cat, mat, build } of outerCats) {
       const nextVariantId = config[cat].variantId;
       const nextMaterialId = config[cat].materialId;
+      const nextGlowEnabled = config[cat].glowEnabled !== false;
       const existingGroup = this.partGroups[cat];
 
       if (!existingGroup || this.appliedVariants[cat] !== nextVariantId) {
@@ -174,23 +231,24 @@ export class WandAssembler {
         ]);
         optimizePartGroup(built.group, roles);
         preparePartForMorphs(built.group, built.length, cat);
+        this.syncOuterPartMaterials(built.group, mat, accentMat, coreMat, nextGlowEnabled);
         this.centerGroup.add(built.group);
 
         this.partGroups[cat] = built.group;
         this.baseLengths[cat] = built.length;
         this.appliedVariants[cat] = nextVariantId;
         this.appliedMaterials[cat] = nextMaterialId;
+        this.appliedGlowEnabled[cat] = nextGlowEnabled;
         if (cat === 'tip') {
           this.baseTipLocalPos = (built.tipLocalPos ?? new Vector3(0, built.length, 0)).clone();
         }
-      } else if (this.appliedMaterials[cat] !== nextMaterialId) {
-        existingGroup.traverse((obj) => {
-          const mesh = obj as Mesh;
-          if (mesh.isMesh && mesh.userData.materialRole === 'shell') {
-            mesh.material = mat;
-          }
-        });
+      } else if (
+        this.appliedMaterials[cat] !== nextMaterialId ||
+        this.appliedGlowEnabled[cat] !== nextGlowEnabled
+      ) {
+        this.syncOuterPartMaterials(existingGroup, mat, accentMat, coreMat, nextGlowEnabled);
         this.appliedMaterials[cat] = nextMaterialId;
+        this.appliedGlowEnabled[cat] = nextGlowEnabled;
       }
     }
 
@@ -242,6 +300,77 @@ export class WandAssembler {
     this.applyMorphs(config);
 
     // Re-apply active X-Ray level immediately if enabled
+    this.applyXRay(this.xrayLevel);
+  }
+
+  public applyAppearance(config: WandConfig): void {
+    const coreVariant = getCoreVariant(config.core.variantId);
+    const resolvedColors = resolveCoreColors(coreVariant, config.core.glowColor);
+    const glowBrightness = normalizeGlowBrightness(config.core.glowBrightness);
+    this.coreColorHex = resolvedColors.primaryHex;
+
+    if (this.coreMaterial) {
+      updateCoreMaterial(this.coreMaterial, coreVariant, config.core.glowColor, glowBrightness);
+    }
+    if (this.accentMaterial) {
+      updateRuneAccentMaterial(
+        this.accentMaterial,
+        coreVariant,
+        config.core.glowColor,
+        glowBrightness,
+      );
+    }
+
+    const shellMats: Record<OuterPartCategory, MeshPhysicalMaterial> = {
+      pommel: getPartShellMaterial(
+        'pommel',
+        MATERIAL_BY_ID[config.pommel.materialId],
+        config.pommel.materialBrightness ?? 0,
+      ),
+      handle: getPartShellMaterial(
+        'handle',
+        MATERIAL_BY_ID[config.handle.materialId],
+        config.handle.materialBrightness ?? 0,
+      ),
+      joint: getPartShellMaterial(
+        'joint',
+        MATERIAL_BY_ID[config.joint.materialId],
+        config.joint.materialBrightness ?? 0,
+      ),
+      tip: getPartShellMaterial(
+        'tip',
+        MATERIAL_BY_ID[config.tip.materialId],
+        config.tip.materialBrightness ?? 0,
+      ),
+    };
+
+    for (const cat of ['pommel', 'handle', 'joint', 'tip'] as const) {
+      const matDef = MATERIAL_BY_ID[config[cat].materialId];
+      const mat = shellMats[cat];
+      applyBrightnessToShellMaterial(mat, matDef, config[cat].materialBrightness ?? 0);
+
+      const nextGlowEnabled = config[cat].glowEnabled !== false;
+      const group = this.partGroups[cat];
+      if (
+        group &&
+        this.coreMaterial &&
+        this.accentMaterial &&
+        (this.appliedMaterials[cat] !== config[cat].materialId ||
+          this.appliedGlowEnabled[cat] !== nextGlowEnabled)
+      ) {
+        this.syncOuterPartMaterials(
+          group,
+          mat,
+          this.accentMaterial,
+          this.coreMaterial,
+          nextGlowEnabled,
+        );
+        this.appliedMaterials[cat] = config[cat].materialId;
+        this.appliedGlowEnabled[cat] = nextGlowEnabled;
+      }
+    }
+
+    this.currentShellMaterials = new Set(Object.values(shellMats));
     this.applyXRay(this.xrayLevel);
   }
 
@@ -400,6 +529,9 @@ export class WandAssembler {
       }
       this.appliedVariants[cat] = null;
       this.appliedMaterials[cat] = null;
+      if (cat !== 'core') {
+        this.appliedGlowEnabled[cat] = true;
+      }
     }
     this.appliedCoreSpan = null;
     this.coreContainer = null;

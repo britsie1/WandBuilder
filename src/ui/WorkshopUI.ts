@@ -7,11 +7,17 @@ import {
   normalizeMorphs,
 } from '../geometry/morphBuilder';
 import { decodeWandCode, encodeWandCode } from '../lore/wandLoreGenerator';
+import {
+  normalizeGlowBrightness,
+  normalizeMaterialBrightness,
+  resolveCoreColors,
+} from '../materials/materialFactory';
 import type {
   CameraFocusTarget,
   HandleGroup,
   JointGroup,
   MaterialCategory,
+  OuterPartCategory,
   PartCategory,
   PartMorphValues,
   PommelGroup,
@@ -23,6 +29,7 @@ import type {
 export interface WorkshopUICallbacks {
   onConfigChange: (config: WandConfig) => void;
   onMorphChange: (config: WandConfig) => void;
+  onAppearanceChange: (config: WandConfig) => void;
   onToggleXRay: (enabled: boolean) => void;
   onFocusCamera: (target: CameraFocusTarget) => void;
   onToggleAutoOrbit: (enabled: boolean) => void;
@@ -93,6 +100,17 @@ const CAMERA_TARGETS: Array<{ id: CameraFocusTarget; label: string }> = [
   { id: 'tip', label: 'Tip' },
 ];
 
+const CORE_GLOW_PRESETS: Array<{ label: string; hex: string }> = [
+  { label: 'Phoenix Ember', hex: '#ff7b29' },
+  { label: 'Dragon Crimson', hex: '#ff2b2b' },
+  { label: 'Unicorn Silver', hex: '#b6ebff' },
+  { label: 'Starlight Gold', hex: '#ffdf78' },
+  { label: 'Storm Sapphire', hex: '#4fb8ff' },
+  { label: 'Basilisk Emerald', hex: '#38e878' },
+  { label: 'Thestral Violet', hex: '#946bff' },
+  { label: 'Dryad Rose', hex: '#ff8da1' },
+];
+
 export class WorkshopUI {
   private root: HTMLElement;
   private callbacks: WorkshopUICallbacks;
@@ -127,13 +145,28 @@ export class WorkshopUI {
   private variantsGridEl!: HTMLElement;
   private morphSlidersEl!: HTMLElement;
   private resetMorphsBtn!: HTMLButtonElement;
+  private partGlowSectionEl!: HTMLElement;
+  private partGlowStatusEl!: HTMLElement;
+  private partGlowToggleBtn!: HTMLButtonElement;
+  private coreGlowSectionEl!: HTMLElement;
+  private resetCoreGlowBtn!: HTMLButtonElement;
+  private coreGlowColorInput!: HTMLInputElement;
+  private coreGlowColorReadout!: HTMLElement;
+  private coreGlowPresetsEl!: HTMLElement;
+  private coreGlowBrightnessInput!: HTMLInputElement;
+  private coreGlowBrightnessReadout!: HTMLElement;
+  private materialSectionEl!: HTMLElement;
   private matFiltersEl!: HTMLElement;
   private materialsGridEl!: HTMLElement;
   private matDetailName!: HTMLElement;
   private matDetailCat!: HTMLElement;
   private matDetailNote!: HTMLElement;
+  private matBrightnessInput!: HTMLInputElement;
+  private matBrightnessReadout!: HTMLElement;
+  private resetMatBrightnessBtn!: HTMLButtonElement;
   private applyAllBtn!: HTMLButtonElement;
   private partHeadingMeta!: HTMLElement;
+  private lastLoreKey = '';
 
   private cameraBarEl!: HTMLElement;
   private modalBackdrop!: HTMLElement;
@@ -245,7 +278,57 @@ export class WorkshopUI {
             <div class="morph-sliders" id="morph-sliders"></div>
           </section>
 
-          <section>
+          <section class="part-glow-section" id="part-glow-section">
+            <div class="part-glow-row">
+              <div>
+                <h3 class="section-title">Glowing Accents</h3>
+                <div class="part-glow-status" id="part-glow-status">Core Glow</div>
+              </div>
+              <button
+                type="button"
+                class="glow-switch"
+                id="part-glow-toggle"
+                role="switch"
+                aria-checked="true"
+                aria-label="Toggle glowing accents for this part"
+              >
+                <span class="glow-switch-thumb"></span>
+              </button>
+            </div>
+          </section>
+
+          <section class="core-glow-section" id="core-glow-section">
+            <div class="section-heading">
+              <h3 class="section-title">Core Glow &amp; Radiance</h3>
+              <button type="button" class="morph-reset-btn" id="reset-core-glow-btn">Reset Glow</button>
+            </div>
+            <div class="color-picker-row">
+              <label class="morph-label" for="core-glow-color">Wand Glow Color</label>
+              <div class="color-input-wrap">
+                <span class="morph-value" id="core-glow-color-readout">#FF7B29 · Default</span>
+                <input type="color" id="core-glow-color" class="arcane-color-input" value="#ff7b29" />
+              </div>
+            </div>
+            <div class="color-presets-row" id="core-glow-presets"></div>
+            <div class="morph-row">
+              <div class="morph-row-head">
+                <label class="morph-label" for="core-glow-brightness">Glow Brightness</label>
+                <span class="morph-value" id="core-glow-brightness-readout">100%</span>
+              </div>
+              <input
+                id="core-glow-brightness"
+                type="range"
+                class="morph-range"
+                min="0"
+                max="200"
+                step="5"
+                value="100"
+              />
+              <div class="morph-poles"><span>Off</span><span>Blazing</span></div>
+            </div>
+          </section>
+
+          <section id="material-section">
             <div class="section-heading">
               <h3 class="section-title">Material &amp; Finish</h3>
               <span class="section-meta">24 Textures</span>
@@ -258,8 +341,27 @@ export class WorkshopUI {
                 <span class="material-detail-cat" id="mat-detail-cat">—</span>
               </div>
               <p class="material-detail-note" id="mat-detail-note">—</p>
+              <div class="mat-brightness-box">
+                <div class="morph-row-head">
+                  <label class="morph-label" for="mat-brightness-range">Material Brightness</label>
+                  <div class="mat-brightness-actions">
+                    <span class="morph-value" id="mat-brightness-readout">0%</span>
+                    <button type="button" class="morph-reset-btn" id="reset-mat-brightness-btn">Reset</button>
+                  </div>
+                </div>
+                <input
+                  id="mat-brightness-range"
+                  type="range"
+                  class="morph-range"
+                  min="-100"
+                  max="100"
+                  step="5"
+                  value="0"
+                />
+                <div class="morph-poles"><span>Darker</span><span>Brighter</span></div>
+              </div>
               <button type="button" class="apply-all-btn" id="apply-all-btn">
-                Apply this material to all 4 outer shell parts
+                Apply material &amp; brightness to all 4 outer shell parts
               </button>
             </div>
           </section>
@@ -353,11 +455,25 @@ export class WorkshopUI {
     this.variantsGridEl = this.root.querySelector('#variants-grid')!;
     this.morphSlidersEl = this.root.querySelector('#morph-sliders')!;
     this.resetMorphsBtn = this.root.querySelector('#reset-morphs-btn')!;
+    this.partGlowSectionEl = this.root.querySelector('#part-glow-section')!;
+    this.partGlowStatusEl = this.root.querySelector('#part-glow-status')!;
+    this.partGlowToggleBtn = this.root.querySelector('#part-glow-toggle')!;
+    this.coreGlowSectionEl = this.root.querySelector('#core-glow-section')!;
+    this.resetCoreGlowBtn = this.root.querySelector('#reset-core-glow-btn')!;
+    this.coreGlowColorInput = this.root.querySelector('#core-glow-color')!;
+    this.coreGlowColorReadout = this.root.querySelector('#core-glow-color-readout')!;
+    this.coreGlowPresetsEl = this.root.querySelector('#core-glow-presets')!;
+    this.coreGlowBrightnessInput = this.root.querySelector('#core-glow-brightness')!;
+    this.coreGlowBrightnessReadout = this.root.querySelector('#core-glow-brightness-readout')!;
+    this.materialSectionEl = this.root.querySelector('#material-section')!;
     this.matFiltersEl = this.root.querySelector('#mat-filters')!;
     this.materialsGridEl = this.root.querySelector('#materials-grid')!;
     this.matDetailName = this.root.querySelector('#mat-detail-name')!;
     this.matDetailCat = this.root.querySelector('#mat-detail-cat')!;
     this.matDetailNote = this.root.querySelector('#mat-detail-note')!;
+    this.matBrightnessInput = this.root.querySelector('#mat-brightness-range')!;
+    this.matBrightnessReadout = this.root.querySelector('#mat-brightness-readout')!;
+    this.resetMatBrightnessBtn = this.root.querySelector('#reset-mat-brightness-btn')!;
     this.applyAllBtn = this.root.querySelector('#apply-all-btn')!;
     this.partHeadingMeta = this.root.querySelector('#part-heading-meta')!;
 
@@ -389,14 +505,72 @@ export class WorkshopUI {
     });
 
     this.applyAllBtn.addEventListener('click', () => {
+      if (this.activePart === 'core') return;
       const matId = this.config[this.activePart].materialId;
+      const brightness = normalizeMaterialBrightness(this.config[this.activePart].materialBrightness);
       this.config.pommel.materialId = matId;
+      this.config.pommel.materialBrightness = brightness;
       this.config.handle.materialId = matId;
+      this.config.handle.materialBrightness = brightness;
       this.config.joint.materialId = matId;
+      this.config.joint.materialBrightness = brightness;
       this.config.tip.materialId = matId;
+      this.config.tip.materialBrightness = brightness;
       this.emitConfigChange();
       const mat = MATERIAL_BY_ID[matId];
-      this.showToast(`Applied ${mat.name} to all outer shell parts`);
+      this.showToast(`Applied ${mat.name} & brightness to all 4 outer shell parts`);
+    });
+
+    this.partGlowToggleBtn.addEventListener('click', () => {
+      if (this.activePart === 'core') return;
+      const cat = this.activePart as OuterPartCategory;
+      const nextEnabled = this.config[cat].glowEnabled === false;
+      this.config[cat].glowEnabled = nextEnabled;
+      this.syncPartGlowControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+      const partLabel = PART_TABS.find((t) => t.id === cat)?.label ?? 'Part';
+      const matName = MATERIAL_BY_ID[this.config[cat].materialId]?.name ?? 'part material';
+      this.showToast(
+        nextEnabled ? `${partLabel} glow enabled` : `${partLabel} glow off — using ${matName}`,
+      );
+    });
+
+    this.coreGlowColorInput.addEventListener('input', () => {
+      this.config.core.glowColor = this.coreGlowColorInput.value.toLowerCase();
+      this.syncCoreTheme();
+      this.syncCoreGlowControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+    });
+
+    this.coreGlowBrightnessInput.addEventListener('input', () => {
+      this.config.core.glowBrightness = Number(this.coreGlowBrightnessInput.value) / 100;
+      this.syncCoreTheme();
+      this.syncCoreGlowControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+    });
+
+    this.resetCoreGlowBtn.addEventListener('click', () => {
+      this.config.core.glowColor = null;
+      this.config.core.glowBrightness = 1;
+      this.syncCoreTheme();
+      this.syncCoreGlowControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+      this.showToast('Reset core glow to default');
+    });
+
+    this.matBrightnessInput.addEventListener('input', () => {
+      if (this.activePart === 'core') return;
+      this.config[this.activePart].materialBrightness = Number(this.matBrightnessInput.value) / 100;
+      this.syncMaterialBrightnessControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+    });
+
+    this.resetMatBrightnessBtn.addEventListener('click', () => {
+      if (this.activePart === 'core') return;
+      this.config[this.activePart].materialBrightness = 0;
+      this.syncMaterialBrightnessControls();
+      this.callbacks.onAppearanceChange(structuredClone(this.config));
+      this.showToast('Reset material brightness');
     });
 
     this.resetMorphsBtn.addEventListener('click', () => {
@@ -444,7 +618,8 @@ export class WorkshopUI {
     this.root.querySelector('#btn-summon-code')!.addEventListener('click', () => {
       const parsed = decodeWandCode(this.summonInput.value);
       if (!parsed) {
-        this.summonFeedback.textContent = 'Invalid wand code format. Expected AW1 or AW2-P..-H..-J..-T..-C..';
+        this.summonFeedback.textContent =
+          'Invalid wand code format. Expected AW1, AW2, or AW3-P..-H..-J..-T..-C..';
         return;
       }
       this.config = parsed;
@@ -503,26 +678,36 @@ export class WorkshopUI {
         variantId: pick(PARTS_BY_CATEGORY.pommel).id,
         materialId: shellMatB.id,
         morphs: randMorphs('pommel'),
+        glowEnabled: true,
+        materialBrightness: 0,
       },
       handle: {
         variantId: pick(PARTS_BY_CATEGORY.handle).id,
         materialId: shellMatA.id,
         morphs: randMorphs('handle'),
+        glowEnabled: true,
+        materialBrightness: 0,
       },
       joint: {
         variantId: pick(PARTS_BY_CATEGORY.joint).id,
         materialId: shellMatB.id,
         morphs: randMorphs('joint'),
+        glowEnabled: true,
+        materialBrightness: 0,
       },
       tip: {
         variantId: pick(PARTS_BY_CATEGORY.tip).id,
         materialId: shellMatA.id,
         morphs: randMorphs('tip'),
+        glowEnabled: true,
+        materialBrightness: 0,
       },
       core: {
         variantId: pick(PARTS_BY_CATEGORY.core).id,
         materialId: coreMat.id,
         morphs: randMorphs('core'),
+        glowColor: null,
+        glowBrightness: 1,
       },
     };
     this.activePommelFilter = 'all';
@@ -546,20 +731,34 @@ export class WorkshopUI {
     this.specAffinity.textContent = lore.affinityDisplay;
     this.liveCodeInput.value = lore.code;
 
-    this.loreCopy.innerHTML = '';
-    for (const para of lore.paragraphs) {
-      const p = document.createElement('p');
-      p.textContent = para;
-      this.loreCopy.appendChild(p);
+    const nextLoreKey = `${lore.title}|${lore.paragraphs.join('|')}`;
+    if (nextLoreKey !== this.lastLoreKey) {
+      this.lastLoreKey = nextLoreKey;
+      this.loreCopy.innerHTML = '';
+      for (const para of lore.paragraphs) {
+        const p = document.createElement('p');
+        p.textContent = para;
+        this.loreCopy.appendChild(p);
+      }
+      this.loreCopy.classList.remove('lore-shimmer');
+      void this.loreCopy.offsetWidth;
+      this.loreCopy.classList.add('lore-shimmer');
     }
-    this.loreCopy.classList.remove('lore-shimmer');
-    void this.loreCopy.offsetWidth;
-    this.loreCopy.classList.add('lore-shimmer');
   }
 
   private syncCoreTheme(): void {
     const core = getCoreVariant(this.config.core.variantId);
-    document.documentElement.style.setProperty('--core-glow', core.primaryColor);
+    const resolved = resolveCoreColors(core, this.config.core.glowColor);
+    document.documentElement.style.setProperty('--core-glow', resolved.primaryHex);
+
+    const coreDot = this.partTabsEl?.querySelector('[data-part-dot="core"]') as HTMLElement | null;
+    if (coreDot) {
+      const gb = normalizeGlowBrightness(this.config.core.glowBrightness);
+      coreDot.style.background = `radial-gradient(circle at 35% 35%, ${resolved.secondaryHex} 0%, ${resolved.primaryHex} 72%)`;
+      coreDot.style.boxShadow =
+        gb > 0.05 ? `0 0 ${Math.round(4 + gb * 5)}px ${resolved.primaryHex}` : 'none';
+      coreDot.style.opacity = gb <= 0.01 ? '0.4' : '1';
+    }
   }
 
   private emitConfigChange(): void {
@@ -625,7 +824,18 @@ export class WorkshopUI {
 
       const dot = document.createElement('span');
       dot.className = 'part-tab-dot';
-      dot.style.background = mat.swatchGradient;
+      dot.dataset.partDot = tab.id;
+      if (tab.id === 'core') {
+        const core = getCoreVariant(this.config.core.variantId);
+        const resolved = resolveCoreColors(core, this.config.core.glowColor);
+        const gb = normalizeGlowBrightness(this.config.core.glowBrightness);
+        dot.style.background = `radial-gradient(circle at 35% 35%, ${resolved.secondaryHex} 0%, ${resolved.primaryHex} 72%)`;
+        dot.style.boxShadow =
+          gb > 0.05 ? `0 0 ${Math.round(4 + gb * 5)}px ${resolved.primaryHex}` : 'none';
+        dot.style.opacity = gb <= 0.01 ? '0.4' : '1';
+      } else {
+        dot.style.background = mat.swatchGradient;
+      }
 
       const label = document.createElement('span');
       label.className = 'part-tab-name';
@@ -739,6 +949,9 @@ export class WorkshopUI {
       `;
       card.addEventListener('click', () => {
         this.config[this.activePart].variantId = variant.id;
+        if (this.activePart === 'core') {
+          this.config.core.glowColor = null;
+        }
         this.emitConfigChange();
       });
       this.variantsGridEl.appendChild(card);
@@ -747,6 +960,19 @@ export class WorkshopUI {
 
     // 2.5 Sculpt & Proportions morph sliders
     this.renderMorphSliders();
+
+    // 2.6 Part Glow toggle (outer parts) OR Core Glow & Radiance (core)
+    const isCoreTab = this.activePart === 'core';
+    this.partGlowSectionEl.style.display = isCoreTab ? 'none' : '';
+    this.coreGlowSectionEl.style.display = isCoreTab ? '' : 'none';
+    this.materialSectionEl.style.display = isCoreTab ? 'none' : '';
+
+    if (isCoreTab) {
+      this.syncCoreGlowControls();
+      return;
+    }
+
+    this.syncPartGlowControls();
 
     // 3. Material filters
     this.matFiltersEl.innerHTML = '';
@@ -785,7 +1011,10 @@ export class WorkshopUI {
 
       btn.append(orb, label);
       btn.addEventListener('click', () => {
-        this.config[this.activePart].materialId = mat.id;
+        if (this.config[this.activePart].materialId !== mat.id) {
+          this.config[this.activePart].materialId = mat.id;
+          this.config[this.activePart].materialBrightness = 0;
+        }
         this.emitConfigChange();
       });
       this.materialsGridEl.appendChild(btn);
@@ -797,7 +1026,67 @@ export class WorkshopUI {
     this.matDetailCat.textContent = `${currentMat.category} · ${currentMat.magicAffinity}`;
     this.matDetailNote.textContent =
       currentMat.loreCraftNote.charAt(0).toUpperCase() + currentMat.loreCraftNote.slice(1) + '.';
-    this.applyAllBtn.style.display = this.activePart === 'core' ? 'none' : 'block';
+    this.syncMaterialBrightnessControls();
+    this.applyAllBtn.style.display = 'block';
+  }
+
+  private syncPartGlowControls(): void {
+    if (this.activePart === 'core') return;
+    const sel = this.config[this.activePart];
+    const enabled = sel.glowEnabled !== false;
+    const matName = MATERIAL_BY_ID[sel.materialId]?.name ?? 'Part Material';
+    this.partGlowToggleBtn.setAttribute('aria-checked', String(enabled));
+    this.partGlowToggleBtn.classList.toggle('is-on', enabled);
+    this.partGlowStatusEl.textContent = enabled
+      ? 'Core Glow'
+      : `Matched to ${matName}`;
+  }
+
+  private syncCoreGlowControls(): void {
+    const core = getCoreVariant(this.config.core.variantId);
+    const resolved = resolveCoreColors(core, this.config.core.glowColor);
+    const isCustomColor =
+      typeof this.config.core.glowColor === 'string' &&
+      /^#[0-9a-fA-F]{6}$/.test(this.config.core.glowColor);
+    const brightness = normalizeGlowBrightness(this.config.core.glowBrightness);
+    const pct = Math.round(brightness * 100);
+
+    this.coreGlowColorInput.value = resolved.primaryHex;
+    this.coreGlowColorReadout.textContent = `${resolved.primaryHex.toUpperCase()} · ${isCustomColor ? 'Custom' : 'Default'}`;
+    this.coreGlowColorReadout.classList.toggle('is-nonzero', isCustomColor);
+
+    this.coreGlowBrightnessInput.value = String(pct);
+    this.coreGlowBrightnessReadout.textContent = `${pct}%`;
+    this.coreGlowBrightnessReadout.classList.toggle('is-nonzero', pct !== 100);
+
+    this.resetCoreGlowBtn.disabled = !isCustomColor && pct === 100;
+
+    this.coreGlowPresetsEl.innerHTML = '';
+    for (const preset of CORE_GLOW_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `color-preset-dot ${resolved.primaryHex.toLowerCase() === preset.hex.toLowerCase() ? 'is-selected' : ''}`;
+      btn.style.background = preset.hex;
+      btn.title = `${preset.label} (${preset.hex.toUpperCase()})`;
+      btn.setAttribute('aria-label', preset.label);
+      btn.addEventListener('click', () => {
+        this.config.core.glowColor = preset.hex;
+        this.syncCoreTheme();
+        this.syncCoreGlowControls();
+        this.callbacks.onAppearanceChange(structuredClone(this.config));
+      });
+      this.coreGlowPresetsEl.appendChild(btn);
+    }
+  }
+
+  private syncMaterialBrightnessControls(): void {
+    if (this.activePart === 'core') return;
+    const val = normalizeMaterialBrightness(this.config[this.activePart].materialBrightness);
+    const pct = Math.round(val * 100);
+    this.matBrightnessInput.value = String(pct);
+    this.matBrightnessReadout.textContent = this.formatMorphPercent(val);
+    this.matBrightnessReadout.classList.toggle('is-nonzero', pct !== 0);
+    this.resetMatBrightnessBtn.disabled = pct === 0;
   }
 
   private formatMorphPercent(val: number): string {

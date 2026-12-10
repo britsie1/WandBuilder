@@ -18,7 +18,11 @@ import {
 import { MATERIAL_BY_ID } from '../data/materialsCatalog';
 import { getCoreVariant } from '../data/partsCatalog';
 import { WandAssembler } from '../geometry/WandAssembler';
-import { getMaterialFeatureSignature } from '../materials/materialFactory';
+import {
+  getMaterialFeatureSignature,
+  normalizeGlowBrightness,
+  resolveCoreColors,
+} from '../materials/materialFactory';
 import { hasProceduralTextures } from '../materials/proceduralTextures';
 import type { CameraFocusTarget, WandConfig } from '../types/wand';
 import { MagicEffects } from './MagicEffects';
@@ -207,7 +211,7 @@ export class SceneManager {
     }
 
     const uncachedMats = new Set<string>();
-    for (const cat of ['pommel', 'handle', 'joint', 'tip', 'core'] as const) {
+    for (const cat of ['pommel', 'handle', 'joint', 'tip'] as const) {
       const matId = config[cat].materialId;
       if (matId && !hasProceduralTextures(matId)) {
         uncachedMats.add(matId);
@@ -232,16 +236,29 @@ export class SceneManager {
     });
   }
 
+  private syncCoreAtmosphere(config: WandConfig): void {
+    const core = getCoreVariant(config.core.variantId);
+    const resolved = resolveCoreColors(core, config.core.glowColor);
+    const glowBrightness = normalizeGlowBrightness(config.core.glowBrightness);
+
+    this.magicEffects.setCoreStyle(core, config.core.glowColor, glowBrightness);
+    this.workshopPedestal?.setCoreAppearance(resolved.primaryHex, glowBrightness);
+    this.coreGlowLight.color.set(resolved.primaryHex);
+    this.coreGlowLight.intensity = 9 * glowBrightness;
+  }
+
   public applyWandConfig(config: WandConfig, withBurst = true): void {
     this.assembler.rebuild(config);
-    const core = getCoreVariant(config.core.variantId);
-    this.magicEffects.setCoreStyle(core);
-    this.workshopPedestal?.setCoreColor(core.primaryColor);
-    this.coreGlowLight.color.set(core.primaryColor);
+    this.syncCoreAtmosphere(config);
     this.syncTipPositions();
     if (withBurst) {
       this.magicEffects.triggerEnchantBurst();
     }
+  }
+
+  public applyWandAppearance(config: WandConfig): void {
+    this.assembler.applyAppearance(config);
+    this.syncCoreAtmosphere(config);
   }
 
   public applyWandMorphs(config: WandConfig): void {

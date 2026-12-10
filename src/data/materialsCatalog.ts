@@ -620,9 +620,39 @@ export const MATERIAL_BY_CODE: Record<string, MaterialDef> = Object.fromEntries(
 );
 
 export const DEFAULT_WAND_CONFIG: WandConfig = {
-  pommel: { variantId: 'orb-containment', materialId: 'burnished-brass', morphs: createDefaultMorphs('pommel') },
-  handle: { variantId: 'spiral-twist', materialId: 'aged-mahogany', morphs: createDefaultMorphs('handle') },
-  joint: { variantId: 'crystal-cage', materialId: 'burnished-brass', morphs: createDefaultMorphs('joint') },
-  tip: { variantId: 'flame-spiral', materialId: 'aged-mahogany', morphs: createDefaultMorphs('tip') },
-  core: { variantId: 'phoenix-feather', materialId: 'aether-quartz', morphs: createDefaultMorphs('core') },
+  pommel: {
+    variantId: 'orb-containment',
+    materialId: 'burnished-brass',
+    morphs: createDefaultMorphs('pommel'),
+    glowEnabled: true,
+    materialBrightness: 0,
+  },
+  handle: {
+    variantId: 'spiral-twist',
+    materialId: 'aged-mahogany',
+    morphs: createDefaultMorphs('handle'),
+    glowEnabled: true,
+    materialBrightness: 0,
+  },
+  joint: {
+    variantId: 'crystal-cage',
+    materialId: 'burnished-brass',
+    morphs: createDefaultMorphs('joint'),
+    glowEnabled: true,
+    materialBrightness: 0,
+  },
+  tip: {
+    variantId: 'flame-spiral',
+    materialId: 'aged-mahogany',
+    morphs: createDefaultMorphs('tip'),
+    glowEnabled: true,
+    materialBrightness: 0,
+  },
+  core: {
+    variantId: 'phoenix-feather',
+    materialId: 'aether-quartz',
+    morphs: createDefaultMorphs('core'),
+    glowColor: null,
+    glowBrightness: 1,
+  },
 };

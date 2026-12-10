@@ -37,6 +37,7 @@ export class WorkshopPedestal {
 
   private readonly shadowMesh: Mesh;
   private readonly bounceMesh: Mesh;
+  private coreBounceScale = 1;
 
   private readonly geometries: Array<{ dispose: () => void }> = [];
 
@@ -295,7 +296,12 @@ export class WorkshopPedestal {
   }
 
   public setCoreColor(hex: string): void {
+    this.setCoreAppearance(hex, this.coreBounceScale);
+  }
+
+  public setCoreAppearance(hex: string, brightness = 1): void {
     this.bounceMat.color.set(hex);
+    this.coreBounceScale = Math.max(0, Math.min(2, Number.isFinite(brightness) ? brightness : 1));
   }
 
   public update(elapsed: number, wandFloatY: number): void {
@@ -303,7 +309,10 @@ export class WorkshopPedestal {
     this.shadowMesh.scale.set(shadowScale, shadowScale, 1);
     this.shadowMat.opacity = Math.max(0.24, Math.min(0.55, 0.42 - wandFloatY * 0.28));
 
-    this.bounceMat.opacity = 0.1 + Math.sin(elapsed * 2.1) * 0.025;
+    this.bounceMat.opacity = Math.min(
+      0.45,
+      (0.1 + Math.sin(elapsed * 2.1) * 0.025) * this.coreBounceScale,
+    );
   }
 
   public dispose(): void {

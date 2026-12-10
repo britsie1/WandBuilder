@@ -1,5 +1,7 @@
 export type PartCategory = 'pommel' | 'handle' | 'joint' | 'tip' | 'core';
 
+export type OuterPartCategory = 'pommel' | 'handle' | 'joint' | 'tip';
+
 export type PommelGroup = 'classic' | 'animals' | 'flora' | 'insects' | 'relics';
 
 export type HandleGroup = 'classic' | 'crafted' | 'organic' | 'arcane' | 'artifice';
@@ -106,6 +108,13 @@ export interface PartSelection {
   variantId: string;
   materialId: string;
   morphs: PartMorphValues;
+  glowEnabled?: boolean;
+  materialBrightness?: number;
+}
+
+export interface CoreSelection extends PartSelection {
+  glowColor?: string | null;
+  glowBrightness?: number;
 }
 
 export interface WandConfig {
@@ -113,7 +122,7 @@ export interface WandConfig {
   handle: PartSelection;
   joint: PartSelection;
   tip: PartSelection;
-  core: PartSelection;
+  core: CoreSelection;
 }
 
 export type CameraFocusTarget = 'full' | 'pommel' | 'handle' | 'joint' | 'tip';
