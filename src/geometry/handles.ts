@@ -19,6 +19,10 @@ import {
   R_HJ,
   R_PH,
 } from './geometryUtils';
+import { buildArcaneHandle } from './handles/arcaneHandles';
+import { buildArtificeHandle } from './handles/artificeHandles';
+import { buildCraftedHandle } from './handles/craftedHandles';
+import { buildOrganicHandle } from './handles/organicHandles';
 
 function lerpRadius(t: number): number {
   return R_PH * (1 - t) + R_HJ * t;
@@ -344,6 +348,17 @@ export function buildHandle(variantId: string, ctx: PartBuildContext): BuiltPart
 
     case 'ancient-bark':
     default: {
+      if (variantId !== 'ancient-bark') {
+        const custom =
+          buildCraftedHandle(variantId, ctx) ??
+          buildOrganicHandle(variantId, ctx) ??
+          buildArcaneHandle(variantId, ctx) ??
+          buildArtificeHandle(variantId, ctx);
+        if (custom) {
+          custom.group.name = `handle_${variantId}`;
+          return custom;
+        }
+      }
       const length = 4.35;
       // Deeply fissured organic bark ridges with subtle trunk-sway
       const bark = new Mesh(

@@ -20,6 +20,10 @@ import {
   type PartBuildContext,
   R_JT,
 } from './geometryUtils';
+import { buildArcaneTip } from './tips/arcaneTips';
+import { buildArtificeTip } from './tips/artificeTips';
+import { buildBladeTip } from './tips/bladeTips';
+import { buildNatureTip } from './tips/natureTips';
 
 function taperRadius(t: number, endR = 0.055): number {
   return R_JT * (1 - t) + endR * t;
@@ -56,12 +60,15 @@ export function buildTip(variantId: string, ctx: PartBuildContext): BuiltPart {
           96,
           36,
           (t, theta) => {
-            const r = taperRadius(t, 0.048);
-            const ridge = Math.sin(theta * 2 - t * Math.PI * 10) * 0.018 * Math.sin(t * Math.PI);
+            const r =
+              t <= 0.86
+                ? R_JT * (1 - t / 0.86) + 0.096 * (t / 0.86)
+                : 0.096 * (1 - (t - 0.86) / 0.14) + 0.042 * ((t - 0.86) / 0.14);
+            const ridge = Math.sin(theta * 2 - t * Math.PI * 10) * 0.016 * Math.sin(t * Math.PI);
             return r + ridge;
           },
           (t) => {
-            const amp = Math.sin(t * Math.PI) * 0.11 * (1 - t * 0.45);
+            const amp = Math.sin(t * Math.PI) * 0.042 * (1 - t * 0.45);
             const ang = t * Math.PI * 7.5;
             return { x: Math.cos(ang) * amp, z: Math.sin(ang) * amp };
           },
@@ -122,27 +129,33 @@ export function buildTip(variantId: string, ctx: PartBuildContext): BuiltPart {
       const length = 7.5;
       const curve = new CatmullRomCurve3([
         new Vector3(0, 0, 0),
-        new Vector3(0.11, 1.5, -0.07),
-        new Vector3(-0.14, 3.2, 0.11),
-        new Vector3(0.12, 5.0, -0.09),
-        new Vector3(-0.06, 6.4, 0.05),
+        new Vector3(0.048, 1.5, -0.032),
+        new Vector3(-0.044, 3.2, 0.032),
+        new Vector3(0.03, 5.0, -0.022),
+        new Vector3(-0.018, 6.4, 0.014),
         new Vector3(0.0, length, 0),
       ]);
       const branch = new Mesh(
         createVariableTube(curve, 92, 28, (t, theta) => {
-          const base = taperRadius(t, 0.042);
-          const bark = Math.sin(theta * 5 + t * 14) * 0.015 * (1 - t * 0.85);
-          const knot = Math.exp(-Math.pow((t - 0.35) * 18, 2)) * 0.024 + Math.exp(-Math.pow((t - 0.68) * 20, 2)) * 0.018;
+          const base =
+            t <= 0.86
+              ? R_JT * (1 - t / 0.86) + 0.104 * (t / 0.86)
+              : 0.104 * (1 - (t - 0.86) / 0.14) + 0.036 * ((t - 0.86) / 0.14);
+          const bark = Math.sin(theta * 5 + t * 14) * 0.012 * (1 - t * 0.72);
+          const knot =
+            Math.exp(-Math.pow((t - 0.35) * 18, 2)) * 0.024 +
+            Math.exp(-Math.pow((t - 0.68) * 20, 2)) * 0.018;
           return base + bark + knot;
         }),
         shellMaterial,
       );
       group.add(branch);
 
-      // 2 pruned organic offshoot twig nubs
+      // 3 pruned organic offshoot twig nubs
       for (const [nt, ang, len] of [
         [0.35, 0.8, 0.36],
         [0.68, 3.9, 0.28],
+        [0.86, 2.2, 0.22],
       ] as Array<[number, number, number]>) {
         const p = curve.getPointAt(nt);
         const twigCurve = new CatmullRomCurve3([
@@ -422,16 +435,31 @@ export function buildTip(variantId: string, ctx: PartBuildContext): BuiltPart {
 
     case 'weeping-willow':
     default: {
+      if (variantId !== 'weeping-willow') {
+        const custom =
+          buildBladeTip(variantId, ctx) ??
+          buildNatureTip(variantId, ctx) ??
+          buildArcaneTip(variantId, ctx) ??
+          buildArtificeTip(variantId, ctx);
+        if (custom) {
+          custom.group.name = `tip_${variantId}`;
+          return custom;
+        }
+      }
       const length = 7.6;
+      const willowR = (t: number) =>
+        t <= 0.86
+          ? R_JT * (1 - t / 0.86) + 0.092 * (t / 0.86)
+          : 0.092 * (1 - (t - 0.86) / 0.14) + 0.038 * ((t - 0.86) / 0.14);
       const shoot = new Mesh(
         createParametricShaftGeometry(
           length,
           64,
           32,
-          (t) => taperRadius(t, 0.038),
+          (t) => willowR(t),
           (t) => ({
-            x: Math.sin(t * Math.PI * 1.5) * 0.045 * Math.sin(t * Math.PI),
-            z: Math.cos(t * Math.PI * 1.2) * 0.03 * Math.sin(t * Math.PI),
+            x: Math.sin(t * Math.PI * 1.5) * 0.024 * Math.sin(t * Math.PI),
+            z: Math.cos(t * Math.PI * 1.2) * 0.018 * Math.sin(t * Math.PI),
           }),
         ),
         shellMaterial,
@@ -445,9 +473,9 @@ export function buildTip(variantId: string, ctx: PartBuildContext): BuiltPart {
         for (let i = 0; i <= 40; i++) {
           const t = i / 40;
           const ang = phase + t * Math.PI * 8;
-          const r = taperRadius(t, 0.042) + 0.018 * (1 - t * 0.4);
-          const bendX = Math.sin(t * Math.PI * 1.5) * 0.045 * Math.sin(t * Math.PI);
-          const bendZ = Math.cos(t * Math.PI * 1.2) * 0.03 * Math.sin(t * Math.PI);
+          const r = willowR(t) + 0.014 * (1 - t * 0.4);
+          const bendX = Math.sin(t * Math.PI * 1.5) * 0.024 * Math.sin(t * Math.PI);
+          const bendZ = Math.cos(t * Math.PI * 1.2) * 0.018 * Math.sin(t * Math.PI);
           tendrilPts.push(new Vector3(bendX + Math.cos(ang) * r, t * (length * 0.92), bendZ + Math.sin(ang) * r));
         }
         const tendrilCurve = new CatmullRomCurve3(tendrilPts);

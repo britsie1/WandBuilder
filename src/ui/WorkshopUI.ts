@@ -9,11 +9,13 @@ import {
 import { decodeWandCode, encodeWandCode } from '../lore/wandLoreGenerator';
 import type {
   CameraFocusTarget,
+  HandleGroup,
   JointGroup,
   MaterialCategory,
   PartCategory,
   PartMorphValues,
   PommelGroup,
+  TipGroup,
   WandConfig,
   WandLoreReport,
 } from '../types/wand';
@@ -56,10 +58,28 @@ const POMMEL_FILTERS: Array<{ id: PommelGroup | 'all'; label: string }> = [
   { id: 'relics', label: 'Relics' },
 ];
 
+const HANDLE_FILTERS: Array<{ id: HandleGroup | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'crafted', label: 'Crafted' },
+  { id: 'organic', label: 'Organic' },
+  { id: 'arcane', label: 'Arcane' },
+  { id: 'artifice', label: 'Artifice' },
+];
+
 const JOINT_FILTERS: Array<{ id: JointGroup | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'classic', label: 'Classic' },
   { id: 'guards', label: 'Guards' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'arcane', label: 'Arcane' },
+  { id: 'artifice', label: 'Artifice' },
+];
+
+const TIP_FILTERS: Array<{ id: TipGroup | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'blades', label: 'Blades' },
   { id: 'nature', label: 'Nature' },
   { id: 'arcane', label: 'Arcane' },
   { id: 'artifice', label: 'Artifice' },
@@ -80,7 +100,9 @@ export class WorkshopUI {
 
   private activePart: PartCategory = 'handle';
   private activePommelFilter: PommelGroup | 'all' = 'all';
+  private activeHandleFilter: HandleGroup | 'all' = 'all';
   private activeJointFilter: JointGroup | 'all' = 'all';
+  private activeTipFilter: TipGroup | 'all' = 'all';
   private activeMatFilter: MaterialCategory | 'all' = 'all';
   private xrayEnabled = false;
   private autoOrbitEnabled = true;
@@ -427,7 +449,9 @@ export class WorkshopUI {
       }
       this.config = parsed;
       this.activePommelFilter = 'all';
+      this.activeHandleFilter = 'all';
       this.activeJointFilter = 'all';
+      this.activeTipFilter = 'all';
       this.emitConfigChange();
       this.liveCodeInput.value = encodeWandCode(this.config);
       this.summonFeedback.textContent = '';
@@ -502,7 +526,9 @@ export class WorkshopUI {
       },
     };
     this.activePommelFilter = 'all';
+    this.activeHandleFilter = 'all';
     this.activeJointFilter = 'all';
+    this.activeTipFilter = 'all';
     this.emitConfigChange();
     this.showToast('Forged a random enchanted wand');
   }
@@ -640,6 +666,23 @@ export class WorkshopUI {
       if (this.activePommelFilter !== 'all') {
         displayedVariants = variants.filter((v) => v.subCategory === this.activePommelFilter);
       }
+    } else if (this.activePart === 'handle') {
+      this.variantFiltersEl.style.display = 'flex';
+      for (const f of HANDLE_FILTERS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mat-filter-btn ${this.activeHandleFilter === f.id ? 'is-active' : ''}`;
+        btn.textContent = f.id === 'all' ? `All (${variants.length})` : f.label;
+        btn.addEventListener('click', () => {
+          this.activeHandleFilter = f.id;
+          this.variantsGridEl.scrollTop = 0;
+          this.renderForgePanel();
+        });
+        this.variantFiltersEl.appendChild(btn);
+      }
+      if (this.activeHandleFilter !== 'all') {
+        displayedVariants = variants.filter((v) => v.subCategory === this.activeHandleFilter);
+      }
     } else if (this.activePart === 'joint') {
       this.variantFiltersEl.style.display = 'flex';
       for (const f of JOINT_FILTERS) {
@@ -656,6 +699,23 @@ export class WorkshopUI {
       }
       if (this.activeJointFilter !== 'all') {
         displayedVariants = variants.filter((v) => v.subCategory === this.activeJointFilter);
+      }
+    } else if (this.activePart === 'tip') {
+      this.variantFiltersEl.style.display = 'flex';
+      for (const f of TIP_FILTERS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mat-filter-btn ${this.activeTipFilter === f.id ? 'is-active' : ''}`;
+        btn.textContent = f.id === 'all' ? `All (${variants.length})` : f.label;
+        btn.addEventListener('click', () => {
+          this.activeTipFilter = f.id;
+          this.variantsGridEl.scrollTop = 0;
+          this.renderForgePanel();
+        });
+        this.variantFiltersEl.appendChild(btn);
+      }
+      if (this.activeTipFilter !== 'all') {
+        displayedVariants = variants.filter((v) => v.subCategory === this.activeTipFilter);
       }
     } else {
       this.variantFiltersEl.style.display = 'none';

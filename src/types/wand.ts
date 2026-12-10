@@ -2,7 +2,11 @@ export type PartCategory = 'pommel' | 'handle' | 'joint' | 'tip' | 'core';
 
 export type PommelGroup = 'classic' | 'animals' | 'flora' | 'insects' | 'relics';
 
+export type HandleGroup = 'classic' | 'crafted' | 'organic' | 'arcane' | 'artifice';
+
 export type JointGroup = 'classic' | 'guards' | 'nature' | 'arcane' | 'artifice';
+
+export type TipGroup = 'classic' | 'blades' | 'nature' | 'arcane' | 'artifice';
 
 export type MaterialCategory = 'wood' | 'metal' | 'stone' | 'arcane';
 
@@ -24,7 +28,7 @@ export interface PartVariant {
   name: string;
   shortLabel: string;
   category: PartCategory;
-  subCategory?: PommelGroup | JointGroup;
+  subCategory?: PommelGroup | HandleGroup | JointGroup | TipGroup;
   lengthInches: number;
   weightGrams: number;
   flexibilityDelta: number;

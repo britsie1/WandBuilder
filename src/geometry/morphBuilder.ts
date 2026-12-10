@@ -227,6 +227,7 @@ function getCategorySpecs(category: PartCategory, coreTipMapping?: CoreTipMappin
 
 function getSelfAnimatedRadialScale(morphId: string): number {
   if (morphId === 'scale' || morphId === 'width' || morphId === 'taper') return 0.22;
+  if (morphId === 'girth') return 0.24;
   if (morphId === 'flare' || morphId === 'spread') return 0.28;
   if (morphId === 'intensity') return 0.25;
   return 0;
@@ -476,7 +477,7 @@ export function applyPartMorphs(
         const curveOff = computeTipCurveOffset(tTip);
         obj.position.x += curveOff.x * tipCurveVal;
         obj.position.z += curveOff.z * tipCurveVal;
-      } else if (category === 'joint' && (obj.userData.animate === 'gear' || obj.userData.animate === 'astrolabe')) {
+      } else if ((category === 'joint' || category === 'handle') && (obj.userData.animate === 'gear' || obj.userData.animate === 'astrolabe')) {
         let radialSum = 0;
         for (const [morphId, val] of Object.entries(effectiveMorphs)) {
           radialSum += val * getSelfAnimatedRadialScale(morphId);
