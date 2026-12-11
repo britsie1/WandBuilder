@@ -4,9 +4,13 @@ import { SceneManager } from './engine/SceneManager';
 import {
   buildShareUrl,
   copyToClipboard,
+  exportWand3mf,
   exportWandGlb,
   exportWandObj,
   exportWandPng,
+  exportWandStlFull,
+  exportWandStlSections,
+  getWandPrintPreview,
   readWandFromUrlHash,
   syncWandToUrlHash,
 } from './export/wandExporter';
@@ -89,6 +93,25 @@ async function bootstrap(): Promise<void> {
     },
     onExportObj: () => {
       exportWandObj(sceneManager, currentLore.title);
+    },
+    getPrintPreview: (options) => {
+      return getWandPrintPreview(sceneManager, currentConfig, options);
+    },
+    onExport3mf: (options) => {
+      const assembly = exportWand3mf(sceneManager, currentConfig, currentLore.title, options);
+      return assembly.sections.length;
+    },
+    onExportStlSections: (options) => {
+      const assembly = exportWandStlSections(
+        sceneManager,
+        currentConfig,
+        currentLore.title,
+        options,
+      );
+      return assembly.sections.length;
+    },
+    onExportStlFull: (options) => {
+      exportWandStlFull(sceneManager, currentConfig, currentLore.title, options);
     },
     onCopyShareUrl: async () => {
       await copyToClipboard(buildShareUrl(currentConfig));

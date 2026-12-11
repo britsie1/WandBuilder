@@ -2,6 +2,12 @@ import { MATERIAL_BY_ID, MATERIALS_CATALOG } from '../data/materialsCatalog';
 import { getCoreVariant, PARTS_BY_CATEGORY } from '../data/partsCatalog';
 import type { RendererBackendName } from '../engine/SceneManager';
 import {
+  DEFAULT_PRINT_OPTIONS,
+  type PrintExportOptions,
+  type PrintPreviewSummary,
+  type PrintScalePreset,
+} from '../export/printExporter';
+import {
   createDefaultMorphs,
   MORPH_SPECS_BY_CATEGORY,
   normalizeMorphs,
@@ -36,6 +42,10 @@ export interface WorkshopUICallbacks {
   onExportPng: () => Promise<void>;
   onExportGlb: () => Promise<void>;
   onExportObj: () => void;
+  getPrintPreview: (options: PrintExportOptions) => PrintPreviewSummary;
+  onExport3mf: (options: PrintExportOptions) => number;
+  onExportStlSections: (options: PrintExportOptions) => number;
+  onExportStlFull: (options: PrintExportOptions) => void;
   onCopyShareUrl: () => Promise<void>;
   onCopyWandCode: () => Promise<void>;
 }
@@ -170,6 +180,11 @@ export class WorkshopUI {
 
   private cameraBarEl!: HTMLElement;
   private modalBackdrop!: HTMLElement;
+  private printOptions: PrintExportOptions = { ...DEFAULT_PRINT_OPTIONS };
+  private printSpecPill!: HTMLElement;
+  private printPartsReadout!: HTMLElement;
+  private printSeparateAccentsInput!: HTMLInputElement;
+  private printIncludeCoreInput!: HTMLInputElement;
   private liveCodeInput!: HTMLInputElement;
   private summonInput!: HTMLInputElement;
   private summonFeedback!: HTMLElement;
@@ -375,19 +390,71 @@ export class WorkshopUI {
             <button type="button" class="modal-close" id="close-export-btn" aria-label="Close">×</button>
           </div>
 
-          <div class="export-actions-grid">
-            <button type="button" class="export-tile" id="btn-export-png">
-              <strong>PNG Snapshot</strong>
-              <small>High-res workshop view</small>
-            </button>
-            <button type="button" class="export-tile" id="btn-export-glb">
-              <strong>3D Model (.glb)</strong>
-              <small>PBR textures included</small>
-            </button>
-            <button type="button" class="export-tile" id="btn-export-obj">
-              <strong>3D Mesh (.obj)</strong>
-              <small>Universal geometry</small>
-            </button>
+          <div class="export-group">
+            <div class="export-section-head">
+              <span class="share-label">3D Printing · Printer-Ready</span>
+              <span class="print-spec-pill" id="print-spec-pill">— mm · Z-up</span>
+            </div>
+            <div class="print-parts-readout" id="print-parts-readout">Parts: —</div>
+
+            <div class="print-controls-box">
+              <div class="print-scale-row" role="group" aria-label="3D Print Scale">
+                <button type="button" class="print-scale-btn is-active" data-print-scale="full">
+                  Full Size (100%)
+                </button>
+                <button type="button" class="print-scale-btn" data-print-scale="bed-220">
+                  220 mm Bed
+                </button>
+                <button type="button" class="print-scale-btn" data-print-scale="mini">
+                  Mini (50%)
+                </button>
+              </div>
+              <div class="print-toggles-row">
+                <label class="print-toggle-label">
+                  <input type="checkbox" id="print-separate-accents" checked />
+                  <span>Separate glowing accents</span>
+                </label>
+                <label class="print-toggle-label">
+                  <input type="checkbox" id="print-include-core" />
+                  <span>Include internal core</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="export-actions-grid">
+              <button type="button" class="export-tile is-featured" id="btn-export-3mf">
+                <strong>Multi-Color (.3mf)</strong>
+                <small>Named parts + colors</small>
+              </button>
+              <button type="button" class="export-tile is-featured" id="btn-export-stl-zip">
+                <strong>STL by Section (.zip)</strong>
+                <small>1 STL per part · Aligned</small>
+              </button>
+              <button type="button" class="export-tile" id="btn-export-stl-full">
+                <strong>Full Wand (.stl)</strong>
+                <small>Single binary STL · mm</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="export-group">
+            <div class="export-section-head">
+              <span class="share-label">Snapshot &amp; 3D Assets</span>
+            </div>
+            <div class="export-actions-grid">
+              <button type="button" class="export-tile" id="btn-export-png">
+                <strong>PNG Snapshot</strong>
+                <small>High-res workshop view</small>
+              </button>
+              <button type="button" class="export-tile" id="btn-export-glb">
+                <strong>3D Model (.glb)</strong>
+                <small>PBR textures included</small>
+              </button>
+              <button type="button" class="export-tile" id="btn-export-obj">
+                <strong>3D Mesh (.obj)</strong>
+                <small>Universal geometry</small>
+              </button>
+            </div>
           </div>
 
           <div class="share-block">
@@ -479,6 +546,10 @@ export class WorkshopUI {
 
     this.cameraBarEl = this.root.querySelector('#camera-bar')!;
     this.modalBackdrop = this.root.querySelector('#export-modal')!;
+    this.printSpecPill = this.root.querySelector('#print-spec-pill')!;
+    this.printPartsReadout = this.root.querySelector('#print-parts-readout')!;
+    this.printSeparateAccentsInput = this.root.querySelector('#print-separate-accents')!;
+    this.printIncludeCoreInput = this.root.querySelector('#print-include-core')!;
     this.liveCodeInput = this.root.querySelector('#live-wand-code')!;
     this.summonInput = this.root.querySelector('#summon-code-input')!;
     this.summonFeedback = this.root.querySelector('#summon-feedback')!;
@@ -586,7 +657,43 @@ export class WorkshopUI {
     this.root.querySelector('#open-export-btn')!.addEventListener('click', () => {
       this.liveCodeInput.value = encodeWandCode(this.config);
       this.summonFeedback.textContent = '';
+      this.refreshPrintPreview();
       this.modalBackdrop.classList.remove('is-hidden');
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-print-scale]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.printScale as PrintScalePreset | undefined;
+        if (!preset) return;
+        this.printOptions.scalePreset = preset;
+        this.root.querySelectorAll<HTMLButtonElement>('[data-print-scale]').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+        this.refreshPrintPreview();
+      });
+    });
+
+    this.printSeparateAccentsInput.addEventListener('change', () => {
+      this.printOptions.separateAccents = this.printSeparateAccentsInput.checked;
+      this.refreshPrintPreview();
+    });
+
+    this.printIncludeCoreInput.addEventListener('change', () => {
+      this.printOptions.includeCore = this.printIncludeCoreInput.checked;
+      this.refreshPrintPreview();
+    });
+
+    this.root.querySelector('#btn-export-3mf')!.addEventListener('click', () => {
+      const count = this.callbacks.onExport3mf({ ...this.printOptions });
+      this.showToast(`Exported 3MF multi-color assembly (${count} parts)`);
+    });
+    this.root.querySelector('#btn-export-stl-zip')!.addEventListener('click', () => {
+      const count = this.callbacks.onExportStlSections({ ...this.printOptions });
+      this.showToast(`Exported STL breakdown ZIP (${count} section files)`);
+    });
+    this.root.querySelector('#btn-export-stl-full')!.addEventListener('click', () => {
+      this.callbacks.onExportStlFull({ ...this.printOptions });
+      this.showToast('Exported 3D-printer-ready .stl');
     });
 
     const closeModal = () => this.modalBackdrop.classList.add('is-hidden');
@@ -759,6 +866,16 @@ export class WorkshopUI {
         gb > 0.05 ? `0 0 ${Math.round(4 + gb * 5)}px ${resolved.primaryHex}` : 'none';
       coreDot.style.opacity = gb <= 0.01 ? '0.4' : '1';
     }
+  }
+
+  private refreshPrintPreview(): void {
+    const summary = this.callbacks.getPrintPreview({ ...this.printOptions });
+    const { x, y, z } = summary.dimensionsMm;
+    this.printSpecPill.textContent = `${x} × ${y} × ${z} mm · Z-up`;
+    this.printPartsReadout.textContent =
+      summary.sectionLabels.length > 0
+        ? `Parts (${summary.sectionLabels.length}): ${summary.sectionLabels.join(' · ')}`
+        : 'Parts: None';
   }
 
   private emitConfigChange(): void {

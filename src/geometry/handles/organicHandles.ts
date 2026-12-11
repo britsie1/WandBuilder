@@ -263,22 +263,28 @@ export function buildOrganicHandle(variantId: string, ctx: PartBuildContext): Bu
       wallGeom.computeVertexNormals();
 
       const nectarGeom = new ExtrudeGeometry(makeHexShape(innerPtsSolid), {
-        depth: 0.042,
-        bevelEnabled: false,
+        depth: 0.038,
+        bevelEnabled: true,
+        bevelThickness: 0.002,
+        bevelSize: 0.002,
+        bevelSegments: 1,
         curveSegments: 1,
       });
-      nectarGeom.translate(0, 0, -0.021);
+      nectarGeom.translate(0, 0, -0.019);
       nectarGeom.computeVertexNormals();
 
       const rimGeom = new ExtrudeGeometry(
         makeHexShape(makeHexPts(rInner * 1.13), makeHexPts(rInner * 0.96, true)),
         {
-          depth: 0.018,
-          bevelEnabled: false,
+          depth: 0.014,
+          bevelEnabled: true,
+          bevelThickness: 0.002,
+          bevelSize: 0.002,
+          bevelSegments: 1,
           curveSegments: 1,
         },
       );
-      rimGeom.translate(0, 0, -0.009);
+      rimGeom.translate(0, 0, -0.007);
       rimGeom.computeVertexNormals();
 
       const up = new Vector3(0, 1, 0);

@@ -506,6 +506,21 @@ export function buildFloraPommel(variantId: string, ctx: PartBuildContext): Buil
         }
       }
 
+      const innerCenterIdx = positions.length / 3;
+      positions.push(0, wallSteps[0].t * bellLen + wallSteps[0].yExtra, 0);
+      uvs.push(0.5, 0);
+      for (let ix = 0; ix < radialSegs; ix++) {
+        indices.push(innerCenterIdx, ix, ix + 1);
+      }
+
+      const topCenterIdx = positions.length / 3;
+      const topStart = rows * cols;
+      positions.push(0, wallSteps[rows].t * bellLen + wallSteps[rows].yExtra, 0);
+      uvs.push(0.5, 1);
+      for (let ix = 0; ix < radialSegs; ix++) {
+        indices.push(topCenterIdx, topStart + ix + 1, topStart + ix);
+      }
+
       const bellGeom = new BufferGeometry();
       bellGeom.setAttribute('position', new Float32BufferAttribute(positions, 3));
       bellGeom.setAttribute('uv', new Float32BufferAttribute(uvs, 2));

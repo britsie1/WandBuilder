@@ -80,8 +80,8 @@ export function createParametricShaftGeometry(
       const b = a + cols;
       const c = b + 1;
       const d = a + 1;
-      indices.push(a, d, b);
-      indices.push(b, d, c);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
     }
   }
 
@@ -122,7 +122,32 @@ export function createProfileLathe(
   profile: Array<[number, number]>,
   radialSegs = 32,
 ): LatheGeometry {
-  const pts = profile.map(([t, r]) => new Vector2(Math.max(0.001, r), t * length));
+  const pts: Vector2[] = [];
+  if (profile.length > 0) {
+    const [t0, r0] = profile[0];
+    const hasStartCap =
+      profile.length >= 2 && r0 <= 0.005 && Math.abs(profile[1][0] - t0) < 1e-6;
+    if (!hasStartCap) {
+      pts.push(new Vector2(0, t0 * length));
+    }
+
+    const lastIdx = profile.length - 1;
+    const [tLast, rLast] = profile[lastIdx];
+    const hasEndCap =
+      profile.length >= 2 &&
+      rLast <= 0.005 &&
+      Math.abs(tLast - profile[lastIdx - 1][0]) < 1e-6;
+
+    for (let i = 0; i < profile.length; i++) {
+      const [t, r] = profile[i];
+      const useZero = (i === 0 && hasStartCap) || (i === lastIdx && hasEndCap);
+      pts.push(new Vector2(useZero ? 0 : Math.max(0.001, r), t * length));
+    }
+
+    if (!hasEndCap) {
+      pts.push(new Vector2(0, tLast * length));
+    }
+  }
   const geom = new LatheGeometry(pts, radialSegs);
   geom.computeVertexNormals();
   return geom;
@@ -138,7 +163,7 @@ export function createVariableTube(
   radiusFn: (t: number, theta: number) => number,
   capEnds = true,
 ): BufferGeometry {
-  const frames = curve.computeFrenetFrames(tubularSegs, false);
+  const frames = curve.computeFrenetFrames(tubularSegs, curve.closed);
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -150,6 +175,15 @@ export function createVariableTube(
 
   for (let i = 0; i <= tubularSegs; i++) {
     const t = i / tubularSegs;
+    if (curve.closed && !capEnds && i === tubularSegs) {
+      for (let j = 0; j <= radialSegs; j++) {
+        const u = j / radialSegs;
+        positions.push(positions[j * 3], positions[j * 3 + 1], positions[j * 3 + 2]);
+        uvs.push(u, t * 4);
+      }
+      continue;
+    }
+
     curve.getPointAt(t, p);
     normal.copy(frames.normals[i]);
     binormal.copy(frames.binormals[i]);
@@ -176,8 +210,8 @@ export function createVariableTube(
       const b = (i + 1) * cols + j;
       const c = (i + 1) * cols + (j + 1);
       const d = i * cols + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 
@@ -334,8 +368,8 @@ export function createSculptedLeafOrPetal(
       const b = (i + 1) * cols + j;
       const c = (i + 1) * cols + (j + 1);
       const d = i * cols + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 
@@ -344,7 +378,7 @@ export function createSculptedLeafOrPetal(
   positions.push(startP.x, startP.y, startP.z);
   uvs.push(0.5, 0);
   for (let j = 0; j < radialSegs; j++) {
-    indices.push(startIdx, j + 1, j);
+    indices.push(startIdx, j, j + 1);
   }
 
   const endP = curve.getPointAt(1);
@@ -353,7 +387,7 @@ export function createSculptedLeafOrPetal(
   positions.push(endP.x, endP.y, endP.z);
   uvs.push(0.5, 1);
   for (let j = 0; j < radialSegs; j++) {
-    indices.push(endIdx, topStart + j, topStart + j + 1);
+    indices.push(endIdx, topStart + j + 1, topStart + j);
   }
 
   const geom = new BufferGeometry();
@@ -413,8 +447,8 @@ export function createBladeTube(
       const b = (i + 1) * cols + j;
       const c = (i + 1) * cols + (j + 1);
       const d = i * cols + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 

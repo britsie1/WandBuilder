@@ -469,6 +469,14 @@ export class WandAssembler {
     return this.coreColorHex;
   }
 
+  public getPartGroup(category: PartCategory): Group | null {
+    return this.partGroups[category];
+  }
+
+  public getCenterGroup(): Group {
+    return this.centerGroup;
+  }
+
   public updateAnimations(elapsed: number, dt: number): void {
     this.wandBodyGroup.traverse((obj) => {
       if (obj.userData.animate === 'astrolabe') {

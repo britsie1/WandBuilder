@@ -52,7 +52,7 @@ export function buildJoint(variantId: string, ctx: PartBuildContext): BuiltPart 
         const phase = (s / 3) * Math.PI * 2;
         const pts: Vector3[] = [];
         const steps = 64;
-        for (let i = 0; i <= steps; i++) {
+        for (let i = 0; i < steps; i++) {
           const t = i / steps;
           const ang = t * Math.PI * 2 + phase;
           const waveY = length * 0.5 + Math.sin(t * Math.PI * 6 + phase) * 0.22;

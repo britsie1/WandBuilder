@@ -4,6 +4,23 @@ import { BufferGeometry, Group, Mesh } from 'three/webgpu';
 import type { SceneManager } from '../engine/SceneManager';
 import { decodeWandCode, encodeWandCode } from '../lore/wandLoreGenerator';
 import type { WandConfig } from '../types/wand';
+import {
+  buildFullWandStlBytes,
+  buildPrintAssembly,
+  buildSectionStlZipBytes,
+  buildWand3mfBytes,
+  computePrintPreview,
+  DEFAULT_PRINT_OPTIONS,
+  type PrintAssembly,
+  type PrintExportOptions,
+  type PrintPreviewSummary,
+} from './printExporter';
+
+export {
+  DEFAULT_PRINT_OPTIONS,
+  type PrintExportOptions,
+  type PrintPreviewSummary,
+};
 
 export function slugifyTitle(title: string): string {
   return title
@@ -127,6 +144,56 @@ export function exportWandObj(sceneManager: SceneManager, title: string): void {
   } finally {
     dispose();
   }
+}
+
+export function getWandPrintPreview(
+  sceneManager: SceneManager,
+  config: WandConfig,
+  options: PrintExportOptions = DEFAULT_PRINT_OPTIONS,
+): PrintPreviewSummary {
+  return computePrintPreview(sceneManager.assembler, config, options);
+}
+
+export function exportWand3mf(
+  sceneManager: SceneManager,
+  config: WandConfig,
+  title: string,
+  options: PrintExportOptions = DEFAULT_PRINT_OPTIONS,
+): PrintAssembly {
+  const assembly = buildPrintAssembly(sceneManager.assembler, config, options);
+  const bytes = buildWand3mfBytes(assembly, title);
+  const slug = slugifyTitle(title) || 'arcane-wand';
+  triggerFileDownload(new Blob([bytes.slice()], { type: 'model/3mf' }), `${slug}.3mf`);
+  return assembly;
+}
+
+export function exportWandStlSections(
+  sceneManager: SceneManager,
+  config: WandConfig,
+  title: string,
+  options: PrintExportOptions = DEFAULT_PRINT_OPTIONS,
+): PrintAssembly {
+  const assembly = buildPrintAssembly(sceneManager.assembler, config, options);
+  const slug = slugifyTitle(title) || 'arcane-wand';
+  const bytes = buildSectionStlZipBytes(assembly, title, slug);
+  triggerFileDownload(
+    new Blob([bytes.slice()], { type: 'application/zip' }),
+    `${slug}-stl-sections.zip`,
+  );
+  return assembly;
+}
+
+export function exportWandStlFull(
+  sceneManager: SceneManager,
+  config: WandConfig,
+  title: string,
+  options: PrintExportOptions = DEFAULT_PRINT_OPTIONS,
+): PrintAssembly {
+  const assembly = buildPrintAssembly(sceneManager.assembler, config, options);
+  const slug = slugifyTitle(title) || 'arcane-wand';
+  const bytes = buildFullWandStlBytes(assembly, title);
+  triggerFileDownload(new Blob([bytes.slice()], { type: 'model/stl' }), `${slug}.stl`);
+  return assembly;
 }
 
 export function buildShareUrl(config: WandConfig): string {

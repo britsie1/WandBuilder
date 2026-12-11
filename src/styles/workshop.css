@@ -1003,7 +1003,9 @@ body {
 }
 
 .modal-card {
-  width: min(550px, 100%);
+  width: min(580px, 100%);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
   background: var(--panel-bg-strong);
   border: 1px solid var(--brass-border);
   border-radius: 14px;
@@ -1037,11 +1039,116 @@ body {
   font-size: 16px;
 }
 
+.export-group {
+  margin-bottom: 14px;
+}
+
+.export-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.export-section-head .share-label {
+  margin-bottom: 0;
+}
+
+.print-spec-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--brass-bright);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(212, 173, 99, 0.12);
+  border: 1px solid rgba(212, 173, 99, 0.28);
+}
+
+.print-parts-readout {
+  font-size: 11px;
+  color: var(--stone);
+  margin-bottom: 8px;
+  line-height: 1.35;
+}
+
+.print-controls-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(12, 9, 14, 0.56);
+  border: 1px solid rgba(212, 173, 99, 0.2);
+  margin-bottom: 10px;
+}
+
+.print-scale-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.print-scale-btn {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 173, 99, 0.22);
+  background: rgba(18, 14, 21, 0.78);
+  color: var(--stone);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.print-scale-btn:hover {
+  color: var(--parchment);
+  border-color: rgba(212, 173, 99, 0.45);
+}
+
+.print-scale-btn.is-active {
+  background: rgba(212, 173, 99, 0.2);
+  border-color: var(--brass-bright);
+  color: var(--brass-bright);
+}
+
+.print-toggles-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.print-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--parchment);
+  cursor: pointer;
+  user-select: none;
+}
+
+.print-toggle-label input[type='checkbox'] {
+  accent-color: var(--brass-bright);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
 .export-actions-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 16px;
+}
+
+.export-tile.is-featured {
+  border-color: rgba(212, 173, 99, 0.48);
+  background: linear-gradient(180deg, rgba(212, 173, 99, 0.14), rgba(20, 15, 24, 0.85));
+}
+
+.export-tile.is-featured:hover {
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--core-glow) 22%, transparent);
 }
 
 .export-tile {
